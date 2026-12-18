@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [
         // Updates for downloaded installs. Exact: the release workflow signs
         // updates with the same version's tools.
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0")
     ],
     targets: [
         .executableTarget(

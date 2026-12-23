@@ -4,6 +4,11 @@ name: Release
 # Obojeno.app as a GitHub release, with the update feed (appcast.xml) that
 # downloaded copies of the app update themselves from.
 #
+# Run it by hand (Actions > Release > Run workflow, or `gh workflow run
+# release.yml`) for a rehearsal: the same build, signing, update feed and
+# cask for the version in Cargo.toml, and the cask push as a dry run, but no
+# release and no change to the tap. The files are kept as the run's artifact.
+#
 # Required secret:
 #   SPARKLE_PRIVATE_KEY  the private EdDSA key that signs updates and the
 #     feed (`generate_keys --account obojeno -x FILE` exports it); the app
@@ -20,6 +25,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -35,6 +41,7 @@ jobs:
       HAS_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_NOTARIZATION: ${{ secrets.APPLE_ID != '' }}
       HAS_TAP_KEY: ${{ secrets.TAP_DEPLOY_KEY != '' }}
+      REHEARSAL: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       # Third-party code runs here with the job's token, so actions are
       # pinned to commits (Dependabot updates them).
@@ -55,9 +62,13 @@ jobs:
       - name: Check the tag against Cargo.toml
         run: |
           version="$(./scripts/version.sh)"
-          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+          if [[ "$REHEARSAL" == true ]]; then
+            echo "REF=HEAD" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "::error::tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
             exit 1
+          else
+            echo "REF=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
@@ -118,7 +129,7 @@ jobs:
       - name: Release notes
         # The commits since the previous release; changes land on main
         # directly, so there are no pull requests to list.
-        run: ./scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        run: ./scripts/release-notes.sh "$REF" > "$RUNNER_TEMP/notes.md"
 
       - name: Update feed
         env:
@@ -132,15 +143,23 @@ jobs:
           tar -xf "$RUNNER_TEMP/Sparkle-$sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
           SIGN_UPDATE="$RUNNER_TEMP/sparkle/bin/sign_update" ./scripts/appcast.sh "$VERSION" \
             "dist/Obojeno-$VERSION.zip" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Obojeno-$VERSION.zip" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Obojeno-$VERSION.zip" \
             "$RUNNER_TEMP/notes.md" dist/appcast.xml
 
       - name: Publish
+        if: env.REHEARSAL != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --title "obojeno $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Keep the rehearsal's files
+        if: env.REHEARSAL == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal
+          path: dist/
 
       - name: Update the Homebrew cask
         if: env.HAS_TAP_KEY == 'true'
@@ -167,6 +186,12 @@ jobs:
             echo "The cask is already up to date"
           else
             git -C "$tap" commit -m "obojeno $VERSION"
-            git -C "$tap" push
+            git -C "$tap" show --stat --format=%s HEAD
+            # A rehearsal: GitHub still checks that the key may push.
+            if [[ "$REHEARSAL" == true ]]; then
+              git -C "$tap" push --dry-run
+            else
+              git -C "$tap" push
+            fi
           fi
           rm -rf "$ssh_dir"

@@ -89,6 +89,15 @@ Maintainers release by pushing a `v<version>` tag that matches `Cargo.toml`
 including the signed update feed (`appcast.xml`) that installed copies update
 from. It needs the `SPARKLE_PRIVATE_KEY` secret, whose public half is in
 `scripts/build-app.sh`; a different key would strand every installed copy.
+With the `TAP_DEPLOY_KEY` secret (a deploy key of
+[st1vc3/homebrew-tap](https://github.com/st1vc3/homebrew-tap) that can push
+there and nowhere else), it also writes the new cask to the tap, so
+`brew upgrade` finds the release.
+
+To try a release first, run the workflow by hand (`gh workflow run
+release.yml`): it builds, signs and packages the version in `Cargo.toml` and
+makes the feed and the cask, but publishes nothing and pushes to the tap only
+as a dry run. The files are kept as the run's artifact.
 
 ## License
 

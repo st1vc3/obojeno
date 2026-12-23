@@ -270,7 +270,7 @@ Without Homebrew: if you ran `obojeno service install`, run
 move it to the Trash, and remove what it left behind:
 
 ```sh
-pkill -f "obojeno.*daemon"               # the daemon keeps running after the app quits
+pkill -f "obojeno.*daemon"               # a daemon started by hand or by Nix outlives the app
 sudo rm -f /usr/local/bin/obojeno        # if you linked the command
 rm -rf ~/.cache/obojeno ~/.config/obojeno ~/.local/state/obojeno ~/Library/Logs/obojeno.log* \
   ~/Library/Caches/io.github.st1vc3.obojeno ~/Library/HTTPStorages/io.github.st1vc3.obojeno

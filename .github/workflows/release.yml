@@ -13,7 +13,8 @@ name: Release
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD  Developer ID Application
 #     certificate as base64 .p12, and its password: sign with it
 #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD  notarize (needs the above)
-#   TAP_TOKEN  a token that can push to st1vc3/homebrew-tap: update the cask
+#   TAP_DEPLOY_KEY  the private half of a deploy key with write access to
+#     st1vc3/homebrew-tap (and nothing else): update the cask there
 # Without them the app is signed ad hoc and the cask is left alone.
 
 on:
@@ -33,7 +34,7 @@ jobs:
     env:
       HAS_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
       HAS_NOTARIZATION: ${{ secrets.APPLE_ID != '' }}
-      HAS_TAP_TOKEN: ${{ secrets.TAP_TOKEN != '' }}
+      HAS_TAP_KEY: ${{ secrets.TAP_DEPLOY_KEY != '' }}
     steps:
       # Third-party code runs here with the job's token, so actions are
       # pinned to commits (Dependabot updates them).
@@ -142,17 +143,30 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Update the Homebrew cask
-        if: env.HAS_TAP_TOKEN == 'true'
+        if: env.HAS_TAP_KEY == 'true'
         env:
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
         run: |
-          git clone "https://x-access-token:$TAP_TOKEN@github.com/st1vc3/homebrew-tap.git" "$RUNNER_TEMP/tap"
-          mkdir -p "$RUNNER_TEMP/tap/Casks"
-          ./scripts/cask.sh "$VERSION" "$SHA256" ${NOTARIZED:+"$NOTARIZED"} > "$RUNNER_TEMP/tap/Casks/obojeno.rb"
-          ./scripts/check-cask.sh "$RUNNER_TEMP/tap/Casks/obojeno.rb"
-          cd "$RUNNER_TEMP/tap"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/obojeno.rb
-          git commit -m "obojeno $VERSION"
-          git push
+          # Push over SSH with the tap's deploy key, trusting only GitHub's host
+          # keys as its API (over HTTPS) lists them.
+          ssh_dir="$RUNNER_TEMP/tap-ssh"
+          mkdir -m 700 "$ssh_dir"
+          (umask 077 && printf '%s\n' "$TAP_DEPLOY_KEY" > "$ssh_dir/key")
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $ssh_dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ssh_dir/known_hosts -o StrictHostKeyChecking=yes"
+          tap="$RUNNER_TEMP/tap"
+          git clone git@github.com:st1vc3/homebrew-tap.git "$tap"
+          mkdir -p "$tap/Casks"
+          ./scripts/cask.sh "$VERSION" "$SHA256" ${NOTARIZED:+"$NOTARIZED"} > "$tap/Casks/obojeno.rb"
+          ./scripts/check-cask.sh "$tap/Casks/obojeno.rb"
+          git -C "$tap" config user.name "github-actions[bot]"
+          git -C "$tap" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$tap" add Casks/obojeno.rb
+          if git -C "$tap" diff --cached --quiet; then
+            echo "The cask is already up to date"
+          else
+            git -C "$tap" commit -m "obojeno $VERSION"
+            git -C "$tap" push
+          fi
+          rm -rf "$ssh_dir"

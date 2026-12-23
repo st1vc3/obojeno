@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "obojeno"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "anyhow",
  "block2",
@@ -779,7 +779,7 @@ dependencies = [
 
 [[package]]
 name = "obojeno-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "image",
  "insta",

@@ -70,7 +70,6 @@ fn watch_files(config_file: &Path) -> anyhow::Result<notify::RecommendedWatcher>
             }
             Err(e) => tracing::warn!("file watcher: {e}"),
         })?;
-    // The folder, not the file: editors and obojeno replace files by rename.
     if let Some(dir) = config_file.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         watcher.watch(dir, RecursiveMode::NonRecursive)?;
@@ -114,10 +113,8 @@ fn observe_notifications() -> Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>
         )
     };
     vec![
-        // Each Space can have its own wallpaper.
         observe(&workspace_center, space, Change::Space),
         observe(&app_center, screens, Change::Space),
-        // Posted after the switch, including the automatic one at sunset.
         observe(
             &distributed,
             ns_string!("AppleInterfaceThemeChangedNotification"),
@@ -132,13 +129,11 @@ fn observe(
     change: Change,
 ) -> Retained<ProtocolObject<dyn NSObjectProtocol>> {
     let block = RcBlock::new(move |_: NonNull<NSNotification>| {
-        // Let macOS finish updating before the daemon reads the new state.
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(150));
             daemon::submit(Job::Change(change));
         });
     });
     // SAFETY: the block only captures `Copy` data and is retained by the
-    // center for as long as the observer token lives.
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) }
 }

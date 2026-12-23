@@ -161,8 +161,6 @@ fn pixels_in_helper(
     layout: PixelLayout,
 ) -> Result<(usize, usize, Vec<u8>), String> {
     let out = tempfile::NamedTempFile::new().map_err(|e| format!("a temporary file: {e}"))?;
-    // An absolute program path lets std spawn without forking, which is not
-    // safe while other threads are inside CoreFoundation.
     let program = std::env::current_exe().map_err(|e| format!("finding obojeno: {e}"))?;
     let mut command = std::process::Command::new(program);
     command
@@ -229,8 +227,6 @@ fn pixels_here(
         let source = open(path)?;
         let info = Info::read(&source)?;
         let longest = info.width.max(info.height);
-        // ImageIO decodes JPEG, HEIF and some other formats directly at a
-        // half, quarter or eighth of the size.
         let factor = min_side.map_or(1, |side| {
             [8, 4, 2]
                 .into_iter()
@@ -268,9 +264,7 @@ fn upright(
     if orientation <= 1 || orientation > 8 {
         return (width, height, bytes);
     }
-    // The pixel order within each four bytes does not matter for moving
-    // pixels around, so RGBA stands in for any layout.
-    #[expect(clippy::cast_possible_truncation)] // Decoded images fit u32.
+    #[expect(clippy::cast_possible_truncation)]
     let Some(image) = RgbaImage::from_raw(width as u32, height as u32, bytes) else {
         unreachable!("four bytes per pixel")
     };
@@ -369,11 +363,7 @@ impl LayerPixels {
             width,
             row_bytes: width * 4,
         };
-        // vImage needs scratch memory, as large as the source for big
-        // reductions. Given none, it would take it from the system
-        // allocator, which keeps it after the call; ours gives it back.
         // SAFETY: both buffers describe memory of their stated size that
-        // lives through the call; vImage only reads the source.
         let scratch = unsafe {
             vimage::vImageScale_ARGB8888(
                 &raw const source,
@@ -413,7 +403,7 @@ impl LayerPixels {
             .iter()
             .flat_map(|&[b, g, r, a]| [r, g, b, a])
             .collect();
-        #[expect(clippy::cast_possible_truncation)] // Decoded images fit u32.
+        #[expect(clippy::cast_possible_truncation)]
         RgbaImage::from_raw(self.width as u32, self.height as u32, bytes)
             .expect("four bytes per pixel")
     }
@@ -458,7 +448,6 @@ impl LayerPixels {
                 kIOSurfacePixelFormat,
             ]
         };
-        // 'BGRA': four bytes, blue first, as `PixelLayout::Bgra`.
         let values = [
             number(self.width),
             number(self.height),
@@ -480,12 +469,10 @@ impl LayerPixels {
         let row = self.width * 4;
         for (y, pixels) in self.bytes.chunks_exact(row).enumerate() {
             // SAFETY: the surface holds `height` rows of `stride` bytes, at
-            // least `row` each, and stays locked while they are written.
             unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), base.add(y * stride), row) };
         }
         // SAFETY: unlocking the lock taken above.
         unsafe { surface.unlock(IOSurfaceLockOptions::empty(), std::ptr::null_mut()) };
-        // Tagged as sRGB, which the pixels are in.
         // SAFETY: the color space name is a valid CoreGraphics constant.
         let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
         if let Some(list) = srgb.property_list() {
@@ -527,8 +514,6 @@ fn convert(image: &CGImage, layout: PixelLayout) -> Result<(usize, usize, Vec<u8
         rendering_intent: 0,
     };
     // SAFETY: `buffer` points to `height` rows of `row_bytes` bytes, which
-    // `pixels` holds for the whole call; `format` and `image` are valid, and
-    // NO_ALLOCATE makes vImage write into that buffer.
     let error = unsafe {
         vimage::vImageBuffer_InitWithCGImage(
             &raw mut buffer,
@@ -616,8 +601,6 @@ pub fn image_from_pixels(pixels: &mut [u8], bitmap: Bitmap<'_>) -> Option<CFReta
         return None;
     }
     // SAFETY: `pixels` holds `height` rows of `bytes_per_row` bytes (checked
-    // above) and outlives the context, which is dropped at the end of this
-    // block; the image copies the pixels.
     unsafe {
         let context = CGBitmapContextCreate(
             pixels.as_mut_ptr().cast(),
@@ -662,7 +645,6 @@ mod tests {
 
     #[test]
     fn decodes_heic() {
-        // Made with `sips -s format heic` from the core's lagoon.png fixture.
         let heic = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/lagoon.heic"
@@ -677,9 +659,6 @@ mod tests {
 
     #[test]
     fn orientation_turns_pixels_upright() {
-        // 3 x 2, stored as rows of pixels numbered 1 to 6:
-        //   1 2 3
-        //   4 5 6
         let stored: Vec<u8> = (1..=6).flat_map(|n| [n, 0, 0, 0]).collect();
         let shown = |orientation| {
             let (w, h, bytes) = upright(3, 2, stored.clone(), orientation);
@@ -706,8 +685,6 @@ mod tests {
 
     #[test]
     fn photos_come_out_upright() {
-        // ember.png as a JPEG stored sideways: 160 x 100 pixels with EXIF
-        // orientation 6, shown as 100 x 160.
         let rotated = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/ember-rotated.jpg"
@@ -715,8 +692,6 @@ mod tests {
         assert_eq!(size(rotated).unwrap(), (100, 160));
         let decoded = decode(rotated, None).unwrap().to_rgba8();
         assert_eq!(decoded.dimensions(), (100, 160));
-        // Turned the right way: like the original turned clockwise, up to
-        // JPEG's loss.
         let original = image::open(Path::new(FIXTURES).join("ember.png"))
             .unwrap()
             .rotate90()
@@ -758,10 +733,8 @@ mod tests {
         assert_eq!((pixels.width, pixels.height), (64, 40));
         let rgba = pixels.to_rgba();
         assert_eq!(rgba.dimensions(), (64, 40));
-        // Back and forth between the layouts keeps the pixels.
         let again = LayerPixels::from_rgba(&rgba);
         assert_eq!(again.bytes, pixels.bytes);
-        // Never scaled up.
         assert_eq!(pixels.scaled(1000).unwrap().width, 64);
         let surface = pixels.into_surface().unwrap();
         assert_eq!((surface.width(), surface.height()), (64, 40));

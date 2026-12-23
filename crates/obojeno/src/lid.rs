@@ -18,13 +18,11 @@ use objc2_core_foundation::{CFDictionary, CFIndex, CFNumber, CFRetained, CFStrin
 use objc2_io_kit::{IOHIDDevice, IOHIDManager, IOHIDReportType, kIOReturnSuccess};
 
 struct LidSensor {
-    // The manager owns the matched device; keep it alive.
     _manager: CFRetained<IOHIDManager>,
     device: CFRetained<IOHIDDevice>,
 }
 
 // SAFETY: IOHIDDevice reports can be read from any thread; the sensor is
-// only ever used by one thread at a time.
 unsafe impl Send for LidSensor {}
 
 impl LidSensor {
@@ -47,7 +45,6 @@ impl LidSensor {
             ],
         );
         // SAFETY: the dictionary maps CFString keys to CFNumber values, as
-        // IOKit expects.
         unsafe { manager.set_device_matching(Some(matching.as_opaque())) };
         if manager.open(0) != kIOReturnSuccess {
             return None;
@@ -118,7 +115,6 @@ impl Tracker {
     fn update(&mut self, angle: u16, now: Instant) -> f64 {
         let value = f64::from(angle);
         match self.rest {
-            // Raising the lid rests it higher right away.
             Some(rest) if value <= rest => {
                 if angle >= Self::LOWEST_REST {
                     match self.settling {
@@ -204,11 +200,8 @@ fn watch() -> Option<Thread> {
             let mut last_tick = Instant::now();
             loop {
                 if !ENABLED.load(Ordering::Relaxed) {
-                    // Starts over when turned back on: the lid may have
-                    // moved in between.
                     (tracker, smoother) = (Tracker::default(), Smoother::default());
                     (target, sent, last_angle) = (0.0, 0.0, None);
-                    // Woken by `set_enabled`; a spurious wake checks again.
                     std::thread::park();
                     last_tick = Instant::now();
                     continue;
@@ -230,8 +223,6 @@ fn watch() -> Option<Thread> {
                 }
                 let moving = angle != last_angle;
                 last_angle = angle;
-                // A frame at 120 Hz while it glides, quick polls while the
-                // lid moves or the effect shows, slow ones at rest.
                 let pause = if (shown - target).abs() > f64::EPSILON {
                     8
                 } else if moving || shown > 0.0 {
@@ -267,7 +258,6 @@ mod tests {
         assert!(lid.update(92, now) < f64::EPSILON, "never above 90°");
         assert!(lid.update(89, now) > 0.0);
         assert!((lid.update(8, now) - 1.0).abs() < f64::EPSILON);
-        // Opening again reveals it back up to where it rested.
         assert!(lid.update(95, now) < f64::EPSILON);
     }
 
@@ -281,7 +271,6 @@ mod tests {
         assert!(lid.update(80, later(3)) > 0.0, "not settled yet");
         assert!(lid.update(80, later(4)) < f64::EPSILON, "settled at 80°");
         assert!(lid.update(70, later(5)) > 0.0);
-        // Held halfway shut, it is still closing, not resting.
         lid.update(30, later(6));
         assert!((lid.update(30, later(60)) - lid.update(30, later(61))).abs() < f64::EPSILON);
         assert!(lid.update(30, later(62)) > 0.5);
@@ -313,7 +302,6 @@ mod tests {
 
     #[test]
     fn reads_a_plausible_angle_when_present() {
-        // Runs on any Mac: without the sensor there is nothing to check.
         if let Some(sensor) = LidSensor::open() {
             let angle = sensor.angle().expect("the sensor answers");
             eprintln!("lid angle: {angle}°");

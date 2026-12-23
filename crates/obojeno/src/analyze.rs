@@ -31,8 +31,6 @@ pub struct Analysis {
 /// Analyzes `path` in a helper process, writing its thumbnail to
 /// `thumbnail` if given.
 pub fn in_helper(path: &Path, thumbnail: Option<&Path>) -> Result<Analysis, String> {
-    // An absolute program path lets std spawn without forking, which is not
-    // safe while other threads are inside CoreFoundation.
     let program = std::env::current_exe().map_err(|e| format!("finding obojeno: {e}"))?;
     let mut command = Command::new(program);
     command.arg("analyze").arg(path);
@@ -60,8 +58,6 @@ pub fn analyze(path: &Path, thumbnail: Option<&PathBuf>) -> Result<Analysis, Str
     let image = wallpaper.image().map_err(str::to_owned)?;
     let source = palette::source_color(image);
     if let Some(thumbnail) = thumbnail {
-        // From the image decoded for the color: one decode per image. Only
-        // ever smaller; `thumbnail` would also enlarge small images.
         let small = if image.width().max(image.height()) > THUMBNAIL_SIDE {
             image.thumbnail(THUMBNAIL_SIDE, THUMBNAIL_SIDE).to_rgb8()
         } else {

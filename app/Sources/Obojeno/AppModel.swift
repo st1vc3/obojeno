@@ -70,8 +70,6 @@ final class AppModel {
         }
         shortcuts.registerAll()
         subscription = Task { [weak self, client] in
-            // One ordered stream, so a late "disconnected" can never
-            // overwrite a newer "connected".
             for await update in client.subscribe() {
                 switch update {
                 case .connected(let pid): self?.connectionChanged(true, pid: pid)
@@ -91,8 +89,6 @@ final class AppModel {
             refreshGallery()
             refreshTargets()
         } else {
-            // Installed without a login agent (Homebrew, a download), or the
-            // daemon crashed: the app brings its own.
             supervisor.disconnected()
         }
     }
@@ -102,7 +98,6 @@ final class AppModel {
         case .state(let state):
             supervisor.check(version: state.version)
             withAnimation(.easeInOut(duration: 0.4)) { self.state = state }
-            // Current markers and swatches follow the theme.
             refreshGallery()
         case .gallery(let gallery):
             self.gallery = gallery
@@ -182,7 +177,6 @@ final class AppModel {
             changes[target.name] = TargetChange(enabled: chosen.contains(target.name), options: all)
         }
         var change = ConfigChange(targets: changes)
-        // Something to pick from right away: the wallpapers macOS comes with.
         if state?.wallpaperDirs.isEmpty ?? true {
             change.wallpaperDirs = ["/System/Library/Desktop Pictures"]
         }
@@ -211,7 +205,6 @@ final class AppModel {
 
     func setWallpaper(_ path: String) {
         choosing = path
-        // The circle transition grows from where the click happened.
         let origin = NSEvent.mouseLocation
         run { client in
             defer { self.choosing = nil }

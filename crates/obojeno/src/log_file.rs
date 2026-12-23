@@ -101,7 +101,6 @@ impl Drop for Writer {
         match rotate(r) {
             Ok(()) => r.size = 0,
             Err(e) => {
-                // Not again for every line; and stderr is the log itself.
                 *rotation = None;
                 eprintln!("obojeno: cannot rotate the log, leaving it as it is: {e}");
             }
@@ -157,8 +156,6 @@ mod tests {
             .unwrap();
         assert!(status.success());
 
-        // Lines of 7 bytes, then 8 from line 10: past 100 bytes after
-        // line 13, then again after line 26.
         let old = std::fs::read_to_string(tmp.path().join("obojeno.log.1")).unwrap();
         let new = std::fs::read_to_string(&log).unwrap();
         assert!(

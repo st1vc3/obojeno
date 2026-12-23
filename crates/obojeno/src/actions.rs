@@ -62,7 +62,6 @@ fn set_wallpaper(
 ) -> anyhow::Result<Applied> {
     let path = std::fs::canonicalize(path)
         .with_context(|| format!("{} does not exist", path.display()))?;
-    // Fail before touching the desktop if it is not an image.
     imageio::size(&path)
         .map_err(anyhow::Error::msg)
         .with_context(|| format!("{} is not a readable image", path.display()))?;
@@ -108,7 +107,6 @@ fn random_other(n: usize, except: Option<usize>) -> usize {
         .map_or(0, |d| d.subsec_nanos());
     match except {
         Some(skip) if n > 1 => {
-            // Pick among the n - 1 others and step over the current one.
             let pick = usize::try_from(nanos).unwrap_or(0) % (n - 1);
             if pick >= skip { pick + 1 } else { pick }
         }
@@ -140,7 +138,6 @@ fn set_mode(paths: &Paths, change: ModeChange) -> anyhow::Result<Applied> {
         },
     };
     macos::set_system_mode(mode)?;
-    // Pass the mode on: macOS reports the old one for a moment.
     apply::apply(paths, Some(mode), None)
 }
 

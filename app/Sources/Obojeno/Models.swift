@@ -1,6 +1,3 @@
-// The daemon's protocol (see obojeno-core/src/ipc.rs). Coding keys are spelled
-// out: `convertFromSnakeCase` would also rewrite palette role names.
-
 import SwiftUI
 
 enum Mode: String, Codable, Sendable, CaseIterable {

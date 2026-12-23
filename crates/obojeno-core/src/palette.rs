@@ -242,7 +242,6 @@ pub fn source_color(image: &DynamicImage) -> Color {
 
 /// Ranked source color candidates, best first. Never empty.
 pub fn source_candidates(image: &DynamicImage) -> Vec<Color> {
-    // Decoders mostly give RGBA already; copying a 6K image costs 145 MB.
     let converted;
     let rgba = if let DynamicImage::ImageRgba8(rgba) = image {
         rgba
@@ -265,8 +264,6 @@ pub fn source_candidates(image: &DynamicImage) -> Vec<Color> {
     quantized
         .color_to_count
         .retain(|&rgb, _| Hct::new(rgb).get_chroma() >= MIN_CHROMA);
-    // Unlike matugen, which falls back to Google blue, a wallpaper without
-    // color keeps its own gray (and so gets a monochrome theme).
     if let (true, Some(gray)) = (quantized.color_to_count.is_empty(), most_common) {
         return vec![gray];
     }
@@ -323,7 +320,6 @@ const ANSI_HUES: [f64; 6] = [25.0, 140.0, 90.0, 265.0, 330.0, 200.0];
 /// the source color so they sit in the same family as the wallpaper.
 fn terminal(source: Color, variant: SchemeVariant, roles: &Roles, mode: Mode) -> [Color; 16] {
     let role = |name: &str| roles[name];
-    // Monochrome schemes still need distinguishable ANSI colors, just quieter.
     let (chroma, bright_chroma) = match variant {
         SchemeVariant::Monochrome | SchemeVariant::Neutral => (24.0, 32.0),
         _ => (48.0, 60.0),
@@ -395,7 +391,6 @@ mod tests {
             let palette = Palette::from_source(source, SchemeVariant::TonalSpot, 0.0);
             assert_eq!(palette.variant, SchemeVariant::Monochrome);
             for mode in [Mode::Light, Mode::Dark] {
-                // Errors stay red even in monochrome themes.
                 for (role, &c) in palette
                     .roles(mode)
                     .iter()
@@ -484,8 +479,6 @@ mod tests {
                 "{name} gets lighter"
             );
         }
-        // The source palette keeps the source's chroma; tonal-spot's
-        // primary is deliberately calmer.
         let chroma = |c: Color| Hct::new(c.into()).get_chroma();
         assert!(chroma(p.palettes["source"][55]) > chroma(p.palettes["primary"][55]) + 10.0);
     }

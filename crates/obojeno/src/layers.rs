@@ -41,7 +41,6 @@ impl Layer {
 /// the curtain.
 pub fn overlay_window(frame: CGRect, layer: Layer, mtm: MainThreadMarker) -> Retained<NSWindow> {
     // SAFETY: a plain borderless window, closed explicitly and not released
-    // on close, so the Retained stays valid.
     let window = unsafe {
         let window = NSWindow::initWithContentRect_styleMask_backing_defer(
             NSWindow::alloc(mtm),
@@ -115,7 +114,6 @@ pub fn retain_cf<T: AsRef<AnyObject>>(value: &T) -> Retained<AnyObject> {
 /// `object` must be a `CGPath`.
 pub unsafe fn as_path(object: &AnyObject) -> &CGPath {
     // SAFETY: guaranteed by the caller; CF and Objective-C objects share
-    // their representation.
     unsafe { &*std::ptr::from_ref(object).cast() }
 }
 

@@ -12,15 +12,11 @@ pub struct Allocator;
 
 impl Allocator {
     fn is_large(layout: Layout) -> bool {
-        // Mappings are page aligned, which covers any alignment Rust asks
-        // for in practice; larger ones stay with the system allocator.
         layout.size() >= LARGE && layout.align() <= 4096
     }
 }
 
 // SAFETY: large blocks are mapped and unmapped with the same size, which
-// `dealloc` gets from the same layout `alloc` got; everything else is the
-// system allocator's.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if !Self::is_large(layout) {
@@ -70,7 +66,6 @@ unsafe impl GlobalAlloc for Allocator {
 mod tests {
     #[test]
     fn large_blocks_work_like_any_other() {
-        // Goes through the global allocator, which is this one.
         let mut big = vec![1u8; 20 << 20];
         big.extend_from_slice(&[2; 4096]);
         assert_eq!((big[0], big[(20 << 20) + 10]), (1, 2));

@@ -111,7 +111,6 @@ impl SkylightAppearance {
 
 fn skylight_appearance() -> Option<SkylightAppearance> {
     // SAFETY: dlopen and dlsym with valid C strings; the framework stays
-    // loaded for the life of the process (it is never closed).
     unsafe {
         let framework = libc::dlopen(
             c"/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight".as_ptr(),
@@ -137,8 +136,6 @@ fn set_system_mode_with_script(mode: Mode) -> anyhow::Result<()> {
         "tell application \"System Events\" to tell appearance preferences to set dark mode to {}",
         mode.is_dark()
     );
-    // Not the reload timeout: the first run waits for the user to answer
-    // the permission prompt.
     let output = std::process::Command::new("/usr/bin/osascript")
         .args(["-e", &script])
         .output()
@@ -163,7 +160,6 @@ pub fn pids_named(name: &str) -> anyhow::Result<Vec<c_int>> {
     if count <= 0 {
         bail!("listing processes failed");
     }
-    // Leave room for processes started between the two calls.
     let mut pids: Vec<c_int> = vec![0; usize::try_from(count)? + 64];
     let bytes = c_int::try_from(pids.len() * size_of::<c_int>())?;
     // SAFETY: the buffer is `bytes` long.
@@ -179,7 +175,6 @@ pub fn pids_named(name: &str) -> anyhow::Result<Vec<c_int>> {
         .into_iter()
         .filter(|&pid| {
             // SAFETY: the buffer is `path_len` long; on success it holds a
-            // NUL-terminated path. Fails for other users' processes.
             let n = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path_len) };
             n > 0
                 && CStr::from_bytes_until_nul(&path)
@@ -201,7 +196,6 @@ pub fn login_shell() -> Option<PathBuf> {
     let mut buffer = vec![0 as libc::c_char; 4096];
     let mut found: *mut libc::passwd = std::ptr::null_mut();
     // SAFETY: `entry` and `buffer` outlive the call and the strings it
-    // points `entry` at, which live in `buffer`.
     let status = unsafe {
         libc::getpwuid_r(
             libc::getuid(),
@@ -215,7 +209,6 @@ pub fn login_shell() -> Option<PathBuf> {
         return None;
     }
     // SAFETY: on success `found` points at `entry`, filled in, and its shell
-    // is a NUL-terminated string in `buffer`.
     let shell = unsafe { CStr::from_ptr((*found).pw_shell) };
     let shell = shell.to_str().ok()?;
     (!shell.is_empty()).then(|| PathBuf::from(shell))

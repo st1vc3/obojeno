@@ -48,8 +48,6 @@ pub fn status() -> anyhow::Result<Status> {
         .is_ok_and(|o| {
             o.status.success() && String::from_utf8_lossy(&o.stdout).contains("state = running")
         });
-    // home-manager copies its agents (launchd ignores some symlinks), so
-    // recognize them by their program living in the Nix store.
     let managed = meta.file_type().is_symlink()
         || std::fs::read_to_string(&path).is_ok_and(|plist| plist.contains("/nix/store/"));
     Ok(if managed {
@@ -74,7 +72,6 @@ pub fn install() -> anyhow::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let plist = agent_plist(&exe.to_string_lossy(), &log.to_string_lossy());
-    // Replace a running agent, so a new executable takes over.
     bootout();
     obojeno_core::output::write_if_changed(&path, plist.as_bytes())
         .with_context(|| format!("writing {}", path.display()))?;
@@ -96,7 +93,6 @@ pub fn uninstall() -> anyhow::Result<()> {
 }
 
 fn bootout() {
-    // Fails when the agent is not loaded, which is fine.
     let _ = Command::new("/bin/launchctl")
         .args(["bootout", &format!("{}/{LABEL}", domain())])
         .output();

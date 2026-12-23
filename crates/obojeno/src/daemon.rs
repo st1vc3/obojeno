@@ -86,8 +86,6 @@ fn daemon() -> &'static Daemon {
 pub fn run(paths: Paths) -> anyhow::Result<()> {
     let mtm = MainThreadMarker::new().context("the daemon must run on the main thread")?;
     let socket = ipc::socket_path(&paths.state);
-    // Not an error: launchd restarts a daemon that fails, and the one
-    // already running is doing the job.
     if UnixStream::connect(&socket).is_ok() {
         eprintln!(
             "obojeno: a daemon is already running ({})",
@@ -124,13 +122,11 @@ pub fn run(paths: Paths) -> anyhow::Result<()> {
         imageio::EXTRACTION_VERSION,
     );
     let _watchers = watch::start(&daemon().paths.config_file)?;
-    // Before the first theme, so a broken config shows up as an apply error.
     if let Ok(config) = Config::load(&daemon().paths.config_file) {
         desktop::apply_settings(config.finish, config.lid_animation, mtm);
     }
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    // Theme once at start, so the desktop is right after login.
     submit(Job::Change(Change::Wallpaper));
     submit(Job::WarmGallery);
     app.run();
@@ -139,7 +135,6 @@ pub fn run(paths: Paths) -> anyhow::Result<()> {
 
 /// Binds the socket, replacing a stale one but refusing to run twice.
 fn bind(socket: &Path) -> anyhow::Result<UnixListener> {
-    // sockaddr_un holds 104 bytes including the terminating NUL.
     let len = socket.as_os_str().len();
     if len >= 104 {
         bail!(
@@ -147,8 +142,6 @@ fn bind(socket: &Path) -> anyhow::Result<UnixListener> {
             socket.display()
         );
     }
-    // Only this user may reach the socket: its folder is private, and so is
-    // the socket itself (connecting needs write permission).
     if let Some(dir) = socket.parent() {
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -189,8 +182,6 @@ fn drain() {
     loop {
         let job = daemon().jobs.lock().expect("jobs lock").pop_front();
         let Some(job) = job else { break };
-        // Objects AppKit hands out autoreleased go when the job is done, not
-        // when the run loop next drains its pool.
         objc2::rc::autoreleasepool(|_| run_job(job));
     }
     DRAINING.set(false);
@@ -225,7 +216,6 @@ fn handle(request: Request) -> Reply {
             setup::targets(paths).map_or_else(error, |targets| Reply::Targets { targets })
         }
         Request::SetUp { targets } => setup::link(paths, &targets).map_or_else(error, |results| {
-            // The apps read the lines on their next reload.
             if results.iter().any(|r| r.file.is_some()) {
                 let apply = Request::Apply { mode: None };
                 if let Err(e) = actions::execute(paths, &apply).and_then(|applied| {
@@ -242,7 +232,6 @@ fn handle(request: Request) -> Reply {
         }
         Request::Remove { path } => change_gallery(|config| gallery::remove(paths, config, &path)),
         Request::LidPreview { percent } => {
-            // Jobs run on the main thread.
             let Some(mtm) = MainThreadMarker::new() else {
                 return error(anyhow::anyhow!("not on the main thread"));
             };
@@ -271,7 +260,7 @@ fn change_gallery(change: impl FnOnce(&Config) -> anyhow::Result<()>) -> Reply {
         .map_or_else(error, Reply::Gallery)
 }
 
-#[expect(clippy::needless_pass_by_value)] // Used as a `map_or_else` callback.
+#[expect(clippy::needless_pass_by_value)]
 fn error(e: anyhow::Error) -> Reply {
     Reply::Error {
         message: format!("{e:#}"),
@@ -290,8 +279,6 @@ fn handle_change(change: Change) -> anyhow::Result<()> {
             let chosen =
                 current().and_then(|s| (s.fixed_color.is_none()).then_some(s.wallpaper).flatten());
             match chosen {
-                // macOS only changes the Space in view, so bring this one up
-                // to date now that it is visible.
                 Some(chosen) if config.all_spaces && chosen != shown => {
                     tracing::info!("bringing this Space to {}", chosen.display());
                     macos::set_wallpaper(&chosen)
@@ -343,8 +330,6 @@ fn publish(applied: &Applied, config: &Config) {
     );
     if let Some(mtm) = MainThreadMarker::new() {
         desktop::apply_settings(config.finish, config.lid_animation, mtm);
-        // Ready before the next transition or lid movement, so neither
-        // waits on decoding.
         screen_images::refresh(mtm);
     }
     *daemon().current.lock().expect("state lock") = Some(state.clone());
@@ -450,7 +435,6 @@ fn indexed(path: PathBuf, result: Result<IndexEntry, String>) {
     work.indexing.remove(&path);
     match result {
         Ok(entry) => {
-            // Clicking it in the gallery then themes without decoding it again.
             let mut state = State::load(&paths.state_file());
             state.cache_color(&entry.key, entry.source);
             if let Err(e) = state.save(&paths.state_file()) {
@@ -464,7 +448,6 @@ fn indexed(path: PathBuf, result: Result<IndexEntry, String>) {
         }
     }
     work.unannounced += 1;
-    // Batch updates while many images finish at once.
     let announce = work.indexing.is_empty() || work.unannounced >= ANNOUNCE_EVERY;
     if announce {
         work.unannounced = 0;
@@ -573,8 +556,6 @@ fn serve(stream: &UnixStream) -> anyhow::Result<()> {
     };
     let (tx, rx) = mpsc::channel();
     if request == Request::Subscribe {
-        // Register first so no change between reading the state and
-        // subscribing gets lost.
         daemon()
             .subscribers
             .lock()
@@ -655,7 +636,6 @@ mod tests {
 
         let (mut client, server) = UnixStream::pair().unwrap();
         let writer = std::thread::spawn(move || {
-            // Stops when the daemon side closes after reading its limit.
             let chunk = vec![b'x'; 1 << 16];
             while client.write_all(&chunk).is_ok() {}
         });

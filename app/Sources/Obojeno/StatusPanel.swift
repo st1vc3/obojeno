@@ -1,7 +1,3 @@
-// The menu bar item and its panel. A borderless panel instead of a
-// MenuBarExtra window, so the whole panel is real Liquid Glass over what is
-// behind it rather than the system's window material.
-
 import AppKit
 import Observation
 import SwiftUI
@@ -25,15 +21,12 @@ final class StatusPanel: NSObject {
         host = NSHostingController(rootView: AnyView(PopoverView(startWithSettings: settings).environment(model)))
         super.init()
         host.sizingOptions = [.preferredContentSize]
-        // Clear glass, like WallBe: the wallpaper shows through, refracted.
         glass.style = .clear
         glass.cornerRadius = Self.cornerRadius
         glass.contentView = host.view
         panel.contentView = glass
         panel.onClose = { [weak self] in
             self?.closedAt = Date()
-            // Back to the app that was in front, unless obojeno has other
-            // windows up (its Dock icon, an open panel).
             if NSApp.windows.allSatisfy({ !$0.isVisible || $0.level == .statusBar }) { NSApp.hide(nil) }
         }
         sizeObservation = host.observe(\.preferredContentSize) { [weak self] _, _ in
@@ -47,8 +40,6 @@ final class StatusPanel: NSObject {
         }
         updateIcon()
         welcomeOnFirstRun()
-        // A developer aid: open right away (OBOJENO_OPEN=1, or =settings on
-        // the settings), to look at it without a click.
         if ProcessInfo.processInfo.environment["OBOJENO_OPEN"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.open() }
         }
@@ -85,7 +76,6 @@ final class StatusPanel: NSObject {
         if panel.isVisible { panel.close() }
         let menu = NSMenu()
         menu.addItem(withTitle: "Quit obojeno", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        // Shown by the item itself, placed like other menu bar menus.
         item.menu = menu
         item.button?.performClick(nil)
         item.menu = nil
@@ -95,8 +85,6 @@ final class StatusPanel: NSObject {
         if panel.isVisible {
             panel.close()
         } else if Date().timeIntervalSince(closedAt) > 0.25 {
-            // A click on the item while open first closes the panel (it
-            // loses key); don't reopen it right away.
             open()
         }
     }
@@ -104,8 +92,6 @@ final class StatusPanel: NSObject {
     private func open() {
         fitToContent()
         panel.alphaValue = 0
-        // Active, so controls draw in color rather than the gray of an app
-        // in the background.
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { context in
@@ -150,7 +136,6 @@ private final class GlassPanel: NSPanel {
 
     override func resignKey() {
         super.resignKey()
-        // Not while a sheet or menu of our own is up.
         if attachedSheet == nil { close() }
     }
 

@@ -6,7 +6,6 @@ struct ObojenoApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        // Everything lives in the menu bar item; see StatusPanel.
         Settings { EmptyView() }
     }
 }
@@ -46,7 +45,6 @@ enum MenuBarIcon {
             let dot = NSBezierPath(ovalIn: rect.insetBy(dx: 3.5, dy: 3.5))
             NSColor(Color(hex: source)).setFill()
             dot.fill()
-            // A hairline keeps light and dark colors visible on any bar.
             NSColor.labelColor.withAlphaComponent(0.35).setStroke()
             dot.lineWidth = 1
             dot.stroke()

@@ -60,7 +60,6 @@ pub fn set_wallpaper<T: Send>(
         return Ok(during());
     }
 
-    // An accessory app has no Dock icon and never takes focus.
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let origin = options.origin.unwrap_or_else(NSEvent::mouseLocation);
@@ -126,7 +125,6 @@ impl Overlay {
     ) -> anyhow::Result<Self> {
         let path = crate::macos::wallpaper_of(screen)?;
         let placement = Placement::of(workspace, screen, &path)?;
-        // Decoded ahead of time, unless the last change was just now.
         let image = match crate::screen_images::with(screen, |shown| shown.image.clone()) {
             Some(image) => image,
             None => LayerPixels::decode(&path, placement.needed_side())
@@ -137,9 +135,6 @@ impl Overlay {
 
         let frame = screen.frame();
         let window = layers::overlay_window(frame, Layer::Wallpaper, mtm);
-        // It must cover the wallpaper exactly from the first frame: macOS's
-        // own animation would zoom it in, shifting the old wallpaper as the
-        // transition starts.
         window.setAnimationBehavior(NSWindowAnimationBehavior::None);
         let root = layers::root_layer(&window).context("window has no layer")?;
         let bounds = CGRect::new(CGPoint::new(0.0, 0.0), frame.size);
@@ -373,13 +368,11 @@ impl Placement {
 fn needed_side(scaling: Scaling, image: CGSize, screen: CGSize) -> u32 {
     let (x, y) = (screen.width / image.width, screen.height / image.height);
     let scale = match scaling {
-        // Both sides must reach the screen's.
         Scaling::Fill | Scaling::Stretch => x.max(y),
         Scaling::Fit => x.min(y),
         Scaling::Center => 1.0,
     };
-    // Never above the image's own size: scaling up adds no detail.
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Positive pixel sizes.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let side = (image.width.max(image.height) * scale.min(1.0)).round() as u32;
     side.max(1)
 }
@@ -392,14 +385,11 @@ mod tests {
     fn decodes_only_as_large_as_shown() {
         let screen = CGSize::new(3456.0, 2234.0);
         let six_k = CGSize::new(6016.0, 6016.0);
-        // A square filling a wide screen is shown as wide as the screen.
         assert_eq!(needed_side(Scaling::Fill, six_k, screen), 3456);
         assert_eq!(needed_side(Scaling::Fit, six_k, screen), 2234);
         assert_eq!(needed_side(Scaling::Center, six_k, screen), 6016);
-        // A panorama filling the screen needs its full height on screen.
         let panorama = CGSize::new(12000.0, 2000.0);
         assert_eq!(needed_side(Scaling::Fill, panorama, screen), 12000);
-        // Small images are never asked for larger than they are.
         let small = CGSize::new(800.0, 600.0);
         assert_eq!(needed_side(Scaling::Fill, small, screen), 800);
     }
@@ -409,7 +399,6 @@ mod tests {
         let bounds = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(300.0, 400.0));
         assert!((farthest_corner(bounds, CGPoint::new(0.0, 0.0)) - 500.0).abs() < 1e-9);
         assert!((farthest_corner(bounds, CGPoint::new(150.0, 200.0)) - 250.0).abs() < 1e-9);
-        // Origins on another screen still reach every corner.
         assert!(
             (farthest_corner(bounds, CGPoint::new(-300.0, 0.0)) - 600.0f64.hypot(400.0)).abs()
                 < 1e-9

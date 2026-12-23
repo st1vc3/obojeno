@@ -139,7 +139,7 @@ watcher:start(colors .. "/colors", {}, vim.schedule_wrap(function()
   pcall(vim.cmd.colorscheme, "obojeno")
 end))"#;
 
-#[expect(clippy::too_many_lines)] // One arm per target, best read together.
+#[expect(clippy::too_many_lines)]
 pub fn builtin(name: &str) -> Option<Target> {
     let base = Target::custom(name);
     Some(match name {
@@ -148,7 +148,6 @@ pub fn builtin(name: &str) -> Option<Target> {
                 "{{cache}}/kitty.conf",
                 include_str!("../templates/kitty.conf"),
             )],
-            // kitty reloads its config, including includes, on SIGUSR1.
             reload: vec![Reload::Signal {
                 process: "kitty".to_owned(),
                 signal: Signal::Usr1,
@@ -159,10 +158,6 @@ pub fn builtin(name: &str) -> Option<Target> {
             ..base
         },
         "borders" => Target {
-            // Called while borders runs, this updates the live instance; when
-            // it does not run, it would start a new one.
-            // The vivid source color, not `primary`: Material's dark-mode
-            // primary is a pastel, and a border only needs to stand out.
             reload: vec![cmd(&[
                 "borders",
                 "active_color=0xff{{source_color.hex_stripped}}",
@@ -191,12 +186,6 @@ pub fn builtin(name: &str) -> Option<Target> {
                     },
                 },
             ],
-            // Only refreshing all widgets reloads the page, which makes
-            // simple-bar re-read ~/.simplebarrc (refreshing or reloading the
-            // one widget does not). It renders from its localStorage copy
-            // before that read finishes, so the new colors show on the
-            // second refresh. AppleScript would launch Übersicht if it is
-            // not running.
             reload: vec![cmd(&[
                 "osascript",
                 "-e",
@@ -207,11 +196,6 @@ pub fn builtin(name: &str) -> Option<Target> {
                 "tell application id \"tracesOf.Uebersicht\" to refresh",
             ])],
             only_if_running: Some("Übersicht".to_owned()),
-            // By default the colors merge into the file itself. Point `base`
-            // at a tracked copy to keep your settings there instead.
-            // `blur` is for custom styles with a blurred wallpaper behind the
-            // bar, e.g. "~/Library/Application Support/Übersicht/widgets/
-            // simple-bar/wallpaper-blur.jpg" for `url("simple-bar/wallpaper-blur.jpg")`.
             options: vec![
                 ("base", Some("~/.simplebarrc")),
                 ("blur", Some("{{cache}}/wallpaper-blur.jpg")),

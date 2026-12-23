@@ -366,7 +366,6 @@ pub fn edit(text: &str, change: &ConfigChange) -> Result<String, EditError> {
     if let Some(targets) = &change.targets {
         if !doc.contains_table("targets") {
             let mut table = Table::new();
-            // Only the [targets.<name>] headers show.
             table.set_implicit(true);
             doc["targets"] = Item::Table(table);
         }
@@ -381,7 +380,6 @@ pub fn edit(text: &str, change: &ConfigChange) -> Result<String, EditError> {
                 .as_table_mut()
                 .ok_or_else(|| EditError::Invalid(format!("targets.{name} is not a table")))?;
             if target.enabled {
-                // A table is on unless it says otherwise.
                 table.remove("enabled");
             } else {
                 set(&mut table["enabled"], false.into());

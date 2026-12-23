@@ -55,8 +55,6 @@ fn locate(target: &str, places: &Places, options: &BTreeMap<String, String>) -> 
         "nvim" => {
             let config = places.home(".config/nvim");
             let vim = config.join("init.vim");
-            // Neovim refuses to start with both, so Lua goes into init.vim
-            // when that is the one there.
             Some(if !config.join("init.lua").exists() && vim.exists() {
                 plan(vim, "\"", format!("lua << EOF\n{snippet}\nEOF"))
             } else {
@@ -64,15 +62,11 @@ fn locate(target: &str, places: &Places, options: &BTreeMap<String, String>) -> 
             })
         }
         "starship" | "herdr" => {
-            // The snippets are `export NAME=value`.
             let (name, value) = snippet.strip_prefix("export ")?.split_once('=')?;
-            // Pointing it elsewhere is a choice obojeno leaves alone.
             if detect::shell_variable(name, places) == Variable::Elsewhere {
                 return None;
             }
             let (file, text) = match places.shell_name()? {
-                // A ZDOTDIR set in .zshenv moves .zshrc where obojeno cannot
-                // follow.
                 "zsh"
                     if !std::fs::read_to_string(places.home(".zshenv"))
                         .unwrap_or_default()
@@ -80,8 +74,6 @@ fn locate(target: &str, places: &Places, options: &BTreeMap<String, String>) -> 
                 {
                     (places.home(".zshrc"), snippet.to_owned())
                 }
-                // Terminals on macOS start login shells, which read the first
-                // of these.
                 "bash" => (
                     [".bash_profile", ".bash_login", ".profile"]
                         .into_iter()
@@ -125,7 +117,6 @@ pub fn add(plan: &Plan) -> anyhow::Result<Added> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
     };
-    // Whatever told the app the setup was missing, never add it twice.
     if existing
         .as_deref()
         .is_some_and(|bytes| String::from_utf8_lossy(bytes).contains(&plan.text))
@@ -141,7 +132,6 @@ pub fn add(plan: &Plan) -> anyhow::Result<Added> {
     {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    // A blank line between the file's last line and obojeno's.
     let separator = match existing.as_deref() {
         None | Some([]) => "",
         Some(bytes) if bytes.ends_with(b"\n") => "\n",
@@ -151,8 +141,6 @@ pub fn add(plan: &Plan) -> anyhow::Result<Added> {
         "{separator}{} Added by obojeno\n{}\n",
         plan.comment, plan.text
     );
-    // Appending writes through a symlink into a dotfiles repository and
-    // keeps the file's permissions.
     OpenOptions::new()
         .append(true)
         .create(true)
@@ -245,13 +233,11 @@ mod tests {
         );
         assert!(detect::includes_obojeno(&read(&conf)));
 
-        // Never twice, and the backup stays.
         let added = read(&conf);
         assert_eq!(add(&plan).unwrap(), Added::Already);
         assert_eq!(read(&conf), added);
         assert_eq!(read(&backup), "font_size 13");
 
-        // With the lines gone again, an earlier backup is kept.
         write(&conf, "font_size 14\n");
         let Added::Now {
             backup: Some(again),
@@ -353,7 +339,6 @@ mod tests {
     fn leaves_read_only_configs_alone() {
         use std::os::unix::fs::PermissionsExt as _;
         let home = tempfile::tempdir().unwrap();
-        // Like home-manager: links into a read-only store.
         let store = home.path().join("store");
         write(&store.join("zshrc"), "alias g=git\n");
         std::fs::create_dir_all(store.join("nvim")).unwrap();

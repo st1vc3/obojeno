@@ -1,7 +1,3 @@
-// Global keyboard shortcuts for next, previous and random wallpaper.
-// Carbon's RegisterEventHotKey needs no Accessibility permission, unlike
-// event taps or global key monitors.
-
 import AppKit
 import Carbon.HIToolbox
 import Observation
@@ -48,7 +44,6 @@ struct KeyCombo: Codable, Equatable {
             kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
         ]
         if let name = special[Int(code)] { return name }
-        // The character this key types on the current keyboard layout.
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
             let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return "?" }
@@ -105,7 +100,7 @@ final class Shortcuts {
         registered.removeAll()
         for (index, direction) in Self.all.enumerated() {
             guard let combo = combos[direction] else { continue }
-            let id = EventHotKeyID(signature: OSType(0x6F_62_6F_6A), id: UInt32(index))  // 'oboj'
+            let id = EventHotKeyID(signature: OSType(0x6F_62_6F_6A), id: UInt32(index))
             var ref: EventHotKeyRef?
             let status = RegisterEventHotKey(
                 combo.keyCode, combo.modifiers, id, GetApplicationEventTarget(), 0, &ref)

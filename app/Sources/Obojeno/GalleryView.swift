@@ -17,7 +17,6 @@ struct GalleryView: View {
                                 .padding(.vertical, 4)
                                 .padding(.horizontal, 14)
                             }
-                            // Edge to edge, past the popover's margins.
                             .padding(.horizontal, -14)
                         }
                     }
@@ -43,8 +42,6 @@ struct GalleryView: View {
                     }
                 }
                 .padding(.bottom, 6)
-                // Scrolls (and clips) at the popover's edges, not its margins,
-                // so rows and hover lifts are not cut off early.
                 .padding(.horizontal, 14)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)

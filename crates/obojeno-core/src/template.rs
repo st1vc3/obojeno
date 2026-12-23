@@ -52,10 +52,7 @@ impl From<Color> for Formats {
 }
 
 /// HSL with hue in degrees and saturation/lightness in percent.
-#[expect(
-    clippy::many_single_char_names, // The usual names in color math.
-    clippy::float_cmp // `max` is exactly one of r, g, b.
-)]
+#[expect(clippy::many_single_char_names, clippy::float_cmp)]
 fn hsl(c: Color) -> (f64, f64, f64) {
     let [r, g, b] = [c.r, c.g, c.b].map(|v| f64::from(v) / 255.0);
     let max = r.max(g).max(b);
@@ -120,7 +117,6 @@ impl Context {
             .iter()
             .map(|(name, &light)| (name.clone(), PerMode::new(light, palette.dark[name], mode)))
             .collect();
-        // matugen exposes the source color as a role too.
         colors.insert(
             "source_color".to_owned(),
             PerMode::new(palette.source, palette.source, mode),

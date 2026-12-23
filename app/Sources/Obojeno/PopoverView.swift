@@ -65,7 +65,6 @@ private struct Page<Content: View>: View {
                 content
             }
         }
-        // As tall as the header and gallery together.
         .frame(height: PopoverSize.contentHeight + 44)
     }
 }
@@ -80,7 +79,6 @@ private struct Header: View {
                 .font(.title3.weight(.bold))
                 .legibleOnGlass()
             Spacer(minLength: 8)
-            // Neighboring glass shapes blend into each other.
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) { controls }
             }

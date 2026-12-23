@@ -1,9 +1,3 @@
-// Keeps the app current. Downloaded installs update themselves with Sparkle:
-// it checks daily (when enabled) or when asked, verifies the update's EdDSA
-// signature, replaces the app and relaunches it. Homebrew and Nix installs
-// update the way they were installed, so for them the app only looks for a
-// newer release on GitHub and says how to get it.
-
 import AppKit
 import Observation
 import Sparkle
@@ -98,7 +92,6 @@ final class Updater {
         }
         guard automatic else { return }
         loop = Task { [weak self] in
-            // Not while everything is still starting up at login.
             try? await Task.sleep(for: .seconds(15))
             while !Task.isCancelled {
                 await self?.check(userInitiated: false)
@@ -214,7 +207,6 @@ private final class SparkleUpdates: NSObject, SPUStandardUserDriverDelegate {
     nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(
         _ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool
     ) -> Bool {
-        // Sparkle's window only when it would open in front anyway.
         immediateFocus
     }
 

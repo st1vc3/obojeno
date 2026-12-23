@@ -1,6 +1,3 @@
-// Talking to `obojeno daemon` over its Unix socket: one JSON line per request
-// and reply, plus a long-lived subscription for state and gallery updates.
-
 import Foundation
 
 enum DaemonError: LocalizedError {
@@ -58,8 +55,6 @@ struct DaemonClient: Sendable {
         return AsyncStream { continuation in
             let control = SubscriptionControl()
             let thread = Thread {
-                // Nil until the first attempt, so a daemon that isn't
-                // running at launch is reported too, not only lost ones.
                 var connected: Bool?
                 while !control.isCancelled {
                     if let connection = try? Connection(path: socketPath),

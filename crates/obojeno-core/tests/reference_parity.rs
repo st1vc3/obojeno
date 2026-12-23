@@ -32,8 +32,6 @@ fn palettes_match_reference_implementations() {
         let source = palette::source_color(&image);
 
         for (variant, golden) in goldens {
-            // matugen falls back to Google blue for images without color;
-            // obojeno deliberately keeps their gray (and themes monochrome).
             if golden.source == Color::new(0x42, 0x85, 0xf4) {
                 assert!(
                     palette::is_achromatic(source),
@@ -45,7 +43,6 @@ fn palettes_match_reference_implementations() {
             let palette = Palette::from_source(source, variant, 0.0);
             for (mode, expected) in [(Mode::Light, &golden.light), (Mode::Dark, &golden.dark)] {
                 for (role, want) in expected {
-                    // The `*_dim` roles only exist in the 2025 spec.
                     if role.ends_with("_dim") && !role.ends_with("_fixed_dim") {
                         continue;
                     }

@@ -35,7 +35,6 @@ pub fn build(
 ) -> (Gallery, Vec<PathBuf>) {
     let mut missing = BTreeSet::new();
     let mut item = |path: &Path| -> Option<Item> {
-        // Gone or unreadable files drop out of the gallery.
         let fingerprint = Fingerprint::of(path).ok()?;
         let entry = index.get(path, fingerprint);
         if entry.is_none() {
@@ -71,7 +70,6 @@ pub fn build(
                     library: is_library,
                     error: None,
                 },
-                // An empty library just has not been imported into yet.
                 Err(e) if is_library && e.kind() == std::io::ErrorKind::NotFound => Folder {
                     path,
                     library: true,
@@ -162,7 +160,6 @@ fn free_name(dir: &Path, image: &Path) -> anyhow::Result<PathBuf> {
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
-    // A bound, so a folder full of copies fails rather than hangs.
     (1..=10_000)
         .map(|n| match n {
             1 => dir.join(format!("{stem}{ext}")),

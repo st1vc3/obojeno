@@ -1,6 +1,3 @@
-// A small glass hint at the bottom right of the screen when a shortcut is
-// used: the keys and what they did, gone again after a moment.
-
 import AppKit
 import SwiftUI
 
@@ -15,7 +12,6 @@ final class ShortcutHint {
         let host = NSHostingView(rootView: HintView(keys: keys, title: direction.title))
         panel.contentView = host
         let size = host.fittingSize
-        // The screen being looked at: the one with the pointer.
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
         else { return }
@@ -79,7 +75,6 @@ private struct HintView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        // Room for the glass's own shadow and rim.
         .padding(12)
     }
 }

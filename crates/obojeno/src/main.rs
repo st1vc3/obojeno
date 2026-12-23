@@ -182,8 +182,6 @@ fn main() -> ExitCode {
         1 => "info",
         _ => "debug",
     };
-    // In a terminal: colors, no timestamps. In a log file (the daemon under
-    // launchd): plain text with timestamps.
     let terminal = std::io::IsTerminal::is_terminal(&std::io::stderr());
     let logger = tracing_subscriber::fmt()
         .with_env_filter(
@@ -217,7 +215,6 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             transition,
             duration,
         } => Request::SetWallpaper {
-            // The daemon has its own working directory.
             path: std::path::absolute(&image)?,
             transition,
             duration,
@@ -261,7 +258,6 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::Setup { dry_run } => return run_setup(&paths, dry_run),
         Command::Declare { settings } => return declare(&paths, &settings),
     };
-    // A running daemon does the work, so changes animate and never race it.
     let report = match daemon::request(&paths, &request)? {
         Some(Reply::Report(report)) => report,
         Some(_) => anyhow::bail!("unexpected reply from the daemon"),
@@ -593,8 +589,6 @@ fn run_setup(paths: &Paths, dry_run: bool) -> anyhow::Result<ExitCode> {
             actions::execute(paths, &request)?;
         }
     }
-    // Steps for targets turned on now, unless already done, and for ones
-    // known to need them; not for what obojeno cannot check.
     let todo = infos.iter().filter(|t| {
         t.snippet.is_some()
             && match t.set_up {

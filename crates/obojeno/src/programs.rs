@@ -26,7 +26,6 @@ pub fn search_dirs(home: &Path) -> Vec<PathBuf> {
         PathBuf::from("/usr/sbin"),
         PathBuf::from("/sbin"),
     ]) {
-        // Shells search the first copy of a folder; later ones only cost.
         if !dirs.contains(&dir) {
             dirs.push(dir);
         }
@@ -67,7 +66,6 @@ mod tests {
         assert!(sh.is_absolute() && sh.ends_with("sh"), "{}", sh.display());
         assert_eq!(find("/bin/sh", &dirs), Some(PathBuf::from("/bin/sh")));
         assert_eq!(find("obojeno-no-such-command", &dirs), None);
-        // Folders and files that cannot run are not programs.
         assert_eq!(find("/tmp", &dirs), None);
         assert_eq!(find("/etc/hosts", &dirs), None);
     }

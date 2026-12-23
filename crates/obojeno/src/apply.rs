@@ -43,8 +43,6 @@ pub fn apply(
     let mut state = State::load(&paths.state_file());
     let mode = mode.unwrap_or_else(crate::macos::system_mode);
 
-    // A fixed color still has a wallpaper on screen (simple-bar blurs it), but
-    // a wallpaper that cannot be read must not stop it.
     let wallpaper_path =
         wallpaper.map_or_else(crate::macos::current_wallpaper, |p| Ok(p.to_owned()));
     let wallpaper = match (&state.source, wallpaper_path) {
@@ -142,8 +140,6 @@ fn render_and_write(
                         }
                     }
                 }
-                // Targets without files (borders) have nothing to compare, so
-                // they always reload; the rest only when something changed.
                 let changed = !report.written.is_empty() || rendered.files.is_empty();
                 if report.error.is_none() && changed && !rendered.reload.is_empty() {
                     to_reload.push((reports.len(), rendered));
@@ -154,8 +150,6 @@ fn render_and_write(
         reports.push(report);
     }
 
-    // Reloads talk to separate apps; run them side by side so the whole
-    // desktop changes at once.
     let outcomes: Vec<(usize, Outcome)> = std::thread::scope(|scope| {
         let handles: Vec<_> = to_reload
             .iter()

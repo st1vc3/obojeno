@@ -1,11 +1,3 @@
-// Draws obojeno's app icon: a fan of color swatches, one palette in tones,
-// as obojeno makes one from a wallpaper. Run by scripts/build-app.sh:
-//
-//   swift app/Icon/icon.swift OUT.png [SIZE]
-//
-// The artwork follows macOS's icon grid: a rounded square 824/1024 of the
-// canvas, centered, with room for its shadow.
-
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -47,13 +39,11 @@ let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let context = CGContext(
     data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: space,
     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-// Drawn in 1024 units.
 context.scaleBy(x: CGFloat(size) / 1024, y: CGFloat(size) / 1024)
 
 let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
 let shape = squircle(tile)
 
-// The shadow under the tile.
 context.saveGState()
 context.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: color(0x000000, 0.35))
 context.addPath(shape)
@@ -65,15 +55,11 @@ context.saveGState()
 context.addPath(shape)
 context.clip()
 
-// Background: a deep, slightly violet night.
 let background = CGGradient(
     colorsSpace: space, colors: [color(0x2A2233), color(0x0E0C12)] as CFArray, locations: [0, 1])!
 context.drawLinearGradient(
     background, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
 
-// The fan: blades pivot near the bottom left corner and open up to the
-// top right. From the back (deep plum) to the front (light peach): tones
-// of one warm palette.
 let pivot = CGPoint(x: 292, y: 292)
 let blades: [(angle: CGFloat, base: UInt32, tip: UInt32)] = [
     (80, 0x5E1F7A, 0x8A3BA8),
@@ -89,11 +75,9 @@ for blade in blades {
     context.saveGState()
     context.translateBy(x: pivot.x, y: pivot.y)
     context.rotate(by: blade.angle * .pi / 180)
-    // Along +x from the pivot, centered on the axis.
     let rect = CGRect(x: -width / 2, y: -width / 2, width: length + width / 2, height: width)
     let path = CGPath(roundedRect: rect, cornerWidth: width * 0.42, cornerHeight: width * 0.42, transform: nil)
 
-    // Each blade casts a soft shadow onto the ones behind it.
     context.saveGState()
     context.setShadow(offset: CGSize(width: 0, height: -14), blur: 30, color: color(0x000000, 0.45))
     context.addPath(path)
@@ -101,7 +85,6 @@ for blade in blades {
     context.fillPath()
     context.restoreGState()
 
-    // Lighter towards the tip, like light falling across the fan.
     context.saveGState()
     context.addPath(path)
     context.clip()
@@ -109,7 +92,6 @@ for blade in blades {
         colorsSpace: space, colors: [color(blade.base), color(blade.tip)] as CFArray, locations: [0, 1])!
     context.drawLinearGradient(
         gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: length, y: 0), options: [])
-    // A thin highlight along the upper edge.
     let edge = CGGradient(
         colorsSpace: space, colors: [color(0xFFFFFF, 0.22), color(0xFFFFFF, 0)] as CFArray, locations: [0, 1])!
     context.drawLinearGradient(
@@ -118,7 +100,6 @@ for blade in blades {
     context.restoreGState()
 }
 
-// The rivet the blades turn on.
 context.saveGState()
 context.setShadow(offset: CGSize(width: 0, height: -4), blur: 10, color: color(0x000000, 0.5))
 context.addEllipse(in: CGRect(x: pivot.x - 30, y: pivot.y - 30, width: 60, height: 60))
@@ -126,13 +107,11 @@ context.setFillColor(color(0xF4EEF7))
 context.fillPath()
 context.restoreGState()
 
-// A soft sheen across the top of the tile.
 let sheen = CGGradient(
     colorsSpace: space, colors: [color(0xFFFFFF, 0.10), color(0xFFFFFF, 0)] as CFArray, locations: [0, 1])!
 context.drawLinearGradient(sheen, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 640), options: [])
 context.restoreGState()
 
-// A hairline rim, as on Apple's icons.
 context.addPath(shape)
 context.setStrokeColor(color(0xFFFFFF, 0.08))
 context.setLineWidth(2)

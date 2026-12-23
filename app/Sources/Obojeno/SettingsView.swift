@@ -175,8 +175,6 @@ extension SettingsView {
     }
 }
 
-// MARK: - Building blocks
-
 /// A rounded, translucent group of rows.
 struct SettingsGroup<Content: View>: View {
     @ViewBuilder let content: Content
@@ -289,7 +287,6 @@ struct SliderRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .frame(width: 48, alignment: .trailing)
-            // Continuous: a step would draw a tick mark per step.
             Slider(value: Binding(get: { value }, set: { onChange($0) }), in: range) { editing in
                 if !editing { onCommit() }
             }
@@ -345,7 +342,7 @@ struct ShortcutRow: View {
     private func start() {
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 {  // Escape
+            if event.keyCode == 53 {
                 stop()
             } else if let combo = KeyCombo(event: event) {
                 model.shortcuts.set(combo, for: direction)

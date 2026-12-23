@@ -64,10 +64,6 @@ fn command(args: &[String]) -> Outcome {
         .map(PathBuf::from)
         .unwrap_or_default();
     let dirs = programs::search_dirs(&home);
-    // An absolute path lets std use posix_spawn. With a bare name and a
-    // changed PATH it forks instead, and forking while other threads are in
-    // CoreFoundation (gallery indexing, AppKit) can kill the child before
-    // it execs.
     let Some(executable) = programs::find(program, &dirs) else {
         return Outcome::NotInstalled {
             command: program.clone(),

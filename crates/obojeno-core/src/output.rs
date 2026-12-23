@@ -171,7 +171,6 @@ fn blurred_wallpaper(
     if path.exists() && std::fs::read_to_string(&marker).is_ok_and(|k| k == wallpaper.key) {
         return Ok(Vec::new());
     }
-    // Twice the blur's width keeps the downscale smooth.
     let image = wallpaper
         .image_at_least(blur.width.saturating_mul(2))
         .map_err(|e| format!("decoding {}: {e}", wallpaper.path.display()))?;
@@ -182,7 +181,6 @@ fn blurred_wallpaper(
             path: path.to_owned(),
             contents: jpeg,
         },
-        // Written after the image, so a crash in between re-renders.
         RenderedFile {
             path: marker,
             contents: wallpaper.key.clone().into_bytes(),
@@ -249,7 +247,6 @@ pub fn render_target(
         ("cache", cache.as_str()),
         ("config", config.as_str()),
     ]);
-    // Options are templates too (`{{cache}}/...`) and may start with `~`.
     let options = resolved
         .options
         .iter()
@@ -419,9 +416,6 @@ pub fn write_if_changed(path: &Path, contents: &[u8]) -> std::io::Result<bool> {
     std::fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     tmp.write_all(contents)?;
-    // Keep the permissions of a file being replaced, else use 0644. Not those
-    // of a symlink's target: replacing a link into the read-only Nix store
-    // must not make the new file read-only.
     let mode = std::fs::symlink_metadata(path)
         .ok()
         .filter(std::fs::Metadata::is_file)
@@ -588,8 +582,6 @@ mod tests {
         assert_eq!(blur_files(&rendered), 2, "image and marker");
         write_all(&rendered);
 
-        // Same wallpaper: nothing to decode or write.
-        // Decoding this one would fail, proving it is never decoded.
         let same = Wallpaper {
             path: "/nonexistent.jpg".into(),
             key: "aaa".to_owned(),
@@ -628,7 +620,7 @@ mod tests {
 
     #[test]
     fn reduced_images_are_decoded_only_when_the_full_one_is_not() {
-        #[expect(clippy::unnecessary_wraps)] // A `Decoder`, which can fail.
+        #[expect(clippy::unnecessary_wraps)]
         fn sized(_: &Path, min_side: Option<u32>) -> Result<DynamicImage, String> {
             let side = min_side.unwrap_or(4000);
             Ok(DynamicImage::new_rgb8(side, side / 2))
@@ -713,7 +705,6 @@ mod tests {
             "palette = \"obojeno\"\n[palettes.obojeno]\nred = \"#f00\"\n",
         )
         .unwrap();
-        // A top-level key after a table header would belong to that table.
         let doc: toml::Table = out.parse().unwrap();
         assert_eq!(doc["palette"].as_str(), Some("obojeno"), "{out}");
         assert!(doc["character"].get("palette").is_none(), "{out}");

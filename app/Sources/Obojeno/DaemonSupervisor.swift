@@ -1,8 +1,3 @@
-// Keeps the app's own daemon running and current: started when none runs,
-// restarted after a crash (waiting longer each time it keeps failing), and
-// replaced when it is older than the app, as after an update. A daemon from
-// somewhere else (a login agent, Nix) is left alone.
-
 import AppKit
 import Darwin
 
@@ -28,8 +23,6 @@ final class DaemonSupervisor {
     /// longer runs the app's own helper, but this still says it is ours.
     private static let startedKey = "daemonStarted"
 
-    // MARK: Events from the connection
-
     func connected(to pid: pid_t?) {
         pending?.cancel()
         pending = nil
@@ -39,7 +32,6 @@ final class DaemonSupervisor {
     }
 
     func disconnected() {
-        // A daemon that ran for a while before stopping is not failing.
         if let since = connectedSince, Date().timeIntervalSince(since) > 30 { failures = 0 }
         connectedSince = nil
         daemonPID = nil
@@ -72,8 +64,6 @@ final class DaemonSupervisor {
         guard version != AppInfo.version, let pid = daemonPID, !replaced.contains(pid), isOurs(pid) else {
             return
         }
-        // The copy from before an update: stop it, and `disconnected` starts
-        // the new one.
         replaced.insert(pid)
         kill(pid, SIGTERM)
     }
@@ -86,8 +76,6 @@ final class DaemonSupervisor {
         return Self.sameFile(path, binary.path)
     }
 
-    // MARK: Stopping
-
     /// Stops the daemon this app started, with the helpers it runs, as the
     /// app quits. A daemon from somewhere else keeps running.
     func stop() {
@@ -95,12 +83,9 @@ final class DaemonSupervisor {
         pending = nil
         stopping = true
         let pid = pid_t(UserDefaults.standard.integer(forKey: Self.startedKey))
-        // The pid may belong to another process by now.
         guard pid > 0, let path = Self.executablePath(of: pid),
             URL(fileURLWithPath: path).lastPathComponent == "obojeno"
         else { return }
-        // `Process` starts it as the leader of a process group of its own,
-        // which the decoders and reload commands it runs share.
         let signal = { (sig: Int32) in getpgid(pid) == pid ? killpg(pid, sig) : kill(pid, sig) }
         _ = signal(SIGTERM)
         let deadline = Date().addingTimeInterval(2)
@@ -108,8 +93,6 @@ final class DaemonSupervisor {
         if kill(pid, 0) == 0 { _ = signal(SIGKILL) }
         UserDefaults.standard.removeObject(forKey: Self.startedKey)
     }
-
-    // MARK: Starting
 
     /// Starts the daemon in the background, logging to `logFile`. Harmless
     /// when one already runs: the second one exits right away.

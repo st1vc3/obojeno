@@ -114,7 +114,6 @@ fn lid_window(screen: &NSScreen, mtm: MainThreadMarker) -> Option<LidWindow> {
     let feather = CALayer::new();
     feather.setFrame(feather_frame(bounds, 0.0));
     // SAFETY: a CGImage is valid layer contents, and any layer is a valid
-    // mask.
     unsafe {
         feather.setContents(Some(layers::cf_object(&feather_mask)));
         sinking.setMask(Some(&feather));
@@ -149,8 +148,6 @@ fn lid_window(screen: &NSScreen, mtm: MainThreadMarker) -> Option<LidWindow> {
     let curtain_window = layers::overlay_window(frame, Layer::Curtain, mtm);
     let curtain = CAGradientLayer::new();
     curtain.setFrame(bounds);
-    // Clear below the locations, black above: in layer coordinates the
-    // gradient runs bottom (0) to top (1).
     curtain.setStartPoint(CGPoint::new(0.5, 0.0));
     curtain.setEndPoint(CGPoint::new(0.5, 1.0));
     layers::set_colors(&curtain, &[&clear, &black]);
@@ -177,7 +174,6 @@ fn lid_window(screen: &NSScreen, mtm: MainThreadMarker) -> Option<LidWindow> {
 /// Shows the effect at progress `t`, 0 open to 1 shut.
 fn show(t: f64, mtm: MainThreadMarker) {
     if t > 0.0 && LID.with_borrow(|lid| lid.window.as_ref().is_some_and(|w| w.showing.is_none())) {
-        // Usually decoded when the wallpaper changed already.
         screen_images::refresh(mtm);
     }
     LID.with_borrow_mut(|lid| {
@@ -196,9 +192,6 @@ fn show(t: f64, mtm: MainThreadMarker) {
             lid.curtain_window.orderFrontRegardless();
             lid.visible = true;
         }
-        // The wallpaper part only with the current wallpaper's picture:
-        // until it is ready, the desktop shows through under the curtain,
-        // never the previous wallpaper.
         let ready = lid.showing.is_some();
         if ready != lid.window.isVisible() {
             if ready {
@@ -208,31 +201,20 @@ fn show(t: f64, mtm: MainThreadMarker) {
             }
         }
         CATransaction::begin();
-        // Every frame comes smoothed from the sensor; implicit animations
-        // would only lag behind it.
         CATransaction::setDisableActions(true);
-        // The edges soften first; only then does the wallpaper move, so its
-        // border is already faded out when it leaves the screen's. It mostly
-        // sinks toward its bottom edge, with a hint of tipping away
-        // (negative rotation; positive brings the top toward you).
         let (soften, sink) = stages(t);
         let tilt = CATransform3D::new_rotation(-sink * 10.0_f64.to_radians(), 1.0, 0.0, 0.0);
         let shrink = 1.0 - 0.14 * sink;
-        // Perspective last, about the layer's own anchor (its bottom
-        // center), so it stays symmetric: the root layer of a view is
-        // anchored at its corner, which skews a sublayer transform.
         lid.sinking.setTransform(
             tilt.scale(shrink, shrink, 1.0)
                 .concat(layers::perspective(900.0)),
         );
         lid.feather
             .setFrame(feather_frame(lid.sinking.bounds(), soften));
-        // A wide, soft curtain: fully open at 0, only a glow at the bottom
-        // at 1.
         let edge = 1.5 - 1.25 * t;
         lid.curtain
             .setLocations(Some(&layers::locations(&[edge - 0.5, edge])));
-        #[expect(clippy::cast_possible_truncation)] // Opacities.
+        #[expect(clippy::cast_possible_truncation)]
         {
             lid.vignette.setOpacity((t * 0.7) as f32);
             lid.shade.setOpacity((t * 0.25) as f32);
@@ -275,15 +257,14 @@ fn feather_image() -> Option<CFRetained<CGImage>> {
 fn feather_pixels() -> Vec<u8> {
     const W: usize = FEATHER_W;
     const H: usize = FEATHER_H;
-    // 0 at an edge, 1 from `width` inward, eased.
-    #[expect(clippy::cast_precision_loss)] // Small sizes.
+    #[expect(clippy::cast_precision_loss)]
     let ramp =
         |from_edge: usize, n: usize, width: f64| ease((from_edge as f64 + 0.5) / n as f64 / width);
     let mut pixels = vec![0u8; W * H];
     for (y, row) in pixels.as_chunks_mut::<W>().0.iter_mut().enumerate() {
         let vertical = ramp(y, H, FEATHER).min(ramp(H - 1 - y, H, FEATHER_BOTTOM));
         for (x, px) in row.iter_mut().enumerate() {
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=255.
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 *px = (ramp(x.min(W - 1 - x), W, FEATHER) * vertical * 255.0).round() as u8;
             }
@@ -315,7 +296,7 @@ pub fn wallpaper_ready(mtm: MainThreadMarker) {
     };
     let needed = LID.with_borrow(|lid| lid.window.as_ref().map(|w| w.showing.clone()));
     let Some(showing) = needed else {
-        return; // The lid animation is off.
+        return;
     };
     let ready = screen_images::with(&screen, |shown| {
         (showing.as_ref() != Some(&shown.path)).then(|| {
@@ -353,13 +334,11 @@ pub fn wallpaper_ready(mtm: MainThreadMarker) {
         ] {
             // SAFETY: an IOSurface is valid layer contents.
             unsafe { layer.setContents(Some(layers::cf_object(image))) };
-            // All three are drawn like macOS draws the wallpaper.
             placement.apply(layer);
         }
         CATransaction::commit();
         lid.showing = Some(path);
         if lid.visible {
-            // Joins the curtain mid-movement.
             lid.window.orderFrontRegardless();
         }
     });
@@ -417,7 +396,6 @@ mod tests {
         assert_eq!(at(middle, 0), 0, "clear at the top edge");
         assert_eq!(at(0, FEATHER_H / 2), 0, "clear at the side edges");
         assert_eq!(at(FEATHER_W - 1, FEATHER_H / 2), 0);
-        // Twelve rows in: past the bottom fade, well inside the top one.
         assert_eq!(at(middle, FEATHER_H - 1 - 12), 255);
         assert!(at(middle, 12) < 128);
     }

@@ -263,7 +263,6 @@ fn zen_profile(ini: &str, root: &Path) -> Option<PathBuf> {
         .filter(|(name, _)| name.starts_with("Install"))
         .find_map(|(_, fields)| fields.get("Default"));
     if let Some(path) = installed {
-        // Install sections hold relative paths.
         return Some(root.join(path));
     }
     sections

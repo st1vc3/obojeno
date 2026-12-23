@@ -41,13 +41,11 @@ fn scan_into(dir: &Path, depth: usize, images: &mut Vec<PathBuf>) -> std::io::Re
             continue;
         }
         let path = entry.path();
-        // Follows links, so linked folders and images count.
         let Ok(meta) = std::fs::metadata(&path) else {
             continue;
         };
         if meta.is_dir() {
             if depth < MAX_DEPTH {
-                // An unreadable subfolder should not hide the rest.
                 let _ = scan_into(&path, depth + 1, images);
             }
         } else if is_image(&path) {

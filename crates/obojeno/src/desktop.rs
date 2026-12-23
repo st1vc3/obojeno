@@ -79,8 +79,6 @@ fn finish_window(screen: &NSScreen, finish: Finish, mtm: MainThreadMarker) -> Re
             let corners = CAShapeLayer::new();
             corners.setFrame(bounds);
             corners.setFillColor(Some(&NSColor::blackColor().CGColor()));
-            // A MacBook's screen is already rounded at the top; match it at
-            // the bottom. Other displays get all four.
             corners.setPath(Some(&corner_path(
                 bounds.size,
                 finish.corner_radius,
@@ -96,14 +94,9 @@ fn finish_window(screen: &NSScreen, finish: Finish, mtm: MainThreadMarker) -> Re
 
 /// The black areas outside rounded corners.
 fn corner_path(size: CGSize, radius: CGFloat, top_too: bool) -> CFRetained<CGMutablePath> {
-    // Each corner is a mask from just outside the screen to the rounded
-    // curve. Reaching past the edges keeps them from being anti-aliased,
-    // which left a hairline of wallpaper along the edge.
     const BLEED: CGFloat = 2.0;
     let (w, h, r) = (size.width, size.height, radius);
     let path = CGMutablePath::new();
-    // `dx`/`dy` point from the corner into the screen; (0, 0) is the bottom
-    // left.
     let corner = |(cx, cy): (CGFloat, CGFloat), dx: CGFloat, dy: CGFloat| {
         let (out_x, out_y) = (cx - dx * BLEED, cy - dy * BLEED);
         // SAFETY: null transforms are allowed.
@@ -113,7 +106,6 @@ fn corner_path(size: CGSize, radius: CGFloat, top_too: bool) -> CFRetained<CGMut
             CGMutablePath::move_to_point(p, none, out_x, out_y);
             CGMutablePath::add_line_to_point(p, none, out_x, cy + dy * r);
             CGMutablePath::add_line_to_point(p, none, cx, cy + dy * r);
-            // The curve, tangent to both edges, ending r along the other.
             CGMutablePath::add_arc_to_point(p, none, cx, cy, cx + dx * r, cy, r);
             CGMutablePath::add_line_to_point(p, none, cx + dx * r, out_y);
             CGMutablePath::close_subpath(p);
@@ -138,7 +130,7 @@ const GRAIN_TILE: usize = 1024;
 fn grain_layer(bounds: CGRect, scale: CGFloat, strength: f64) -> Option<Retained<CALayer>> {
     let surface = LayerPixels::from_gray(GRAIN_TILE, GRAIN_TILE, &noise(GRAIN_TILE * GRAIN_TILE))
         .into_surface()?;
-    #[expect(clippy::cast_precision_loss)] // A small size.
+    #[expect(clippy::cast_precision_loss)]
     let side = GRAIN_TILE as CGFloat / scale;
     let tile = CALayer::new();
     tile.setFrame(CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(side, side)));
@@ -147,10 +139,7 @@ fn grain_layer(bounds: CGRect, scale: CGFloat, strength: f64) -> Option<Retained
     tile.setContentsScale(scale);
     // SAFETY: the filter name is a valid constant.
     tile.setMagnificationFilter(unsafe { kCAFilterNearest });
-    // Full strength is quarter-opaque noise; more turns the wallpaper to
-    // static. On the tile, as the tiles never overlap: on a container it
-    // would make Core Animation draw them offscreen first.
-    #[expect(clippy::cast_possible_truncation)] // An opacity.
+    #[expect(clippy::cast_possible_truncation)]
     tile.setOpacity((strength.clamp(0.0, 1.0) * 0.25) as f32);
 
     let row = CAReplicatorLayer::new();
@@ -168,7 +157,7 @@ fn grain_layer(bounds: CGRect, scale: CGFloat, strength: f64) -> Option<Retained
 
 /// How many tiles of `side` it takes to cover `length`.
 fn tiles(length: CGFloat, side: CGFloat) -> isize {
-    #[expect(clippy::cast_possible_truncation)] // Screen sizes.
+    #[expect(clippy::cast_possible_truncation)]
     let count = (length / side).ceil() as isize;
     count.max(1)
 }
@@ -177,7 +166,6 @@ fn tiles(length: CGFloat, side: CGFloat) -> isize {
 /// which clusters them around mid-gray for a softer, film-like grain than
 /// uniform noise.
 fn noise(len: usize) -> Vec<u8> {
-    // xorshift: any decent noise will do, and it needs no dependency.
     let mut x: u32 = 0x9E37_79B9;
     (0..len)
         .map(|_| {
@@ -220,7 +208,6 @@ mod tests {
         CGContext::add_path(Some(&context), Some(&path));
         CGContext::fill_path(Some(&context));
         drop(context);
-        // The bitmap's first row is the top; flip to bottom-up.
         pixels
             .chunks(w * 4)
             .rev()
@@ -262,7 +249,6 @@ mod tests {
 
     #[test]
     fn grain_tiles_cover_the_screen() {
-        // A 3456x2234 pixel screen at 2x, in 512 point tiles.
         assert_eq!(tiles(1728.0, 512.0), 4);
         assert_eq!(tiles(1117.0, 512.0), 3);
         assert_eq!(tiles(1024.0, 512.0), 2, "exactly");

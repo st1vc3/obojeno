@@ -174,7 +174,6 @@ struct WelcomeView: View {
     var body: some View {
         let found = model.targets.filter(\.installed)
         let selection = chosen ?? Set(found.filter { $0.missing == nil }.map(\.name))
-        // The buttons stay in view below whatever scrolls.
         VStack(alignment: .leading, spacing: 14) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -184,12 +183,9 @@ struct WelcomeView: View {
                         choose(found: found, selection: selection)
                     }
                 }
-                // Clear of the fade once scrolled to the end.
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.never)
-            // What scrolls fades out above the buttons instead of ending at
-            // a hard edge.
             .mask {
                 VStack(spacing: 0) {
                     Rectangle()
@@ -288,8 +284,6 @@ struct WelcomeView: View {
                 .buttonStyle(CapsuleButtonStyle())
                 .help("Start without changing these files")
         }
-        // No Return shortcut: the Return that pressed Continue would press
-        // this too, skipping the confirmation before files change.
         Button(linking.isEmpty ? "Start" : "Add and Start") {
             model.finishWelcome(enabling: selection, options: options, linking: linking)
         }

@@ -84,7 +84,10 @@ pub fn display_id(screen: &NSScreen) -> Option<u32> {
 
 /// Whether a screen is a MacBook's built-in display.
 pub fn is_builtin(screen: &NSScreen) -> bool {
-    display_id(screen).is_some_and(|id| CGDisplayIsBuiltin(id))
+    let Some(id) = display_id(screen) else {
+        return false;
+    };
+    CGDisplayIsBuiltin(id)
 }
 
 /// The MacBook's built-in display, when attached.

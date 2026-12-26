@@ -93,13 +93,14 @@ impl Target {
     }
 }
 
-pub const BUILTIN_NAMES: [&str; 8] = [
+pub const BUILTIN_NAMES: [&str; 9] = [
     "kitty",
     "borders",
     "simple-bar",
     "nvim",
     "starship",
     "herdr",
+    "lethyn",
     "obsidian",
     "zen",
 ];
@@ -237,6 +238,16 @@ pub fn builtin(name: &str) -> Option<Target> {
             title: "herdr",
             setup: "Point herdr at obojeno's config in your shell profile.",
             snippet: Some("export HERDR_CONFIG_PATH=~/.cache/obojeno/herdr.toml"),
+            ..base
+        },
+        "lethyn" => Target {
+            outputs: vec![text(
+                "{{cache}}/lethyn.yml",
+                include_str!("../templates/lethyn.yml"),
+            )],
+            title: "lethyn",
+            setup: "Add this line to lethyn.yml. A running lethyn follows every change.",
+            snippet: Some("theme: ~/.cache/obojeno/lethyn.yml"),
             ..base
         },
         "obsidian" => Target {

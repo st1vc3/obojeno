@@ -24,7 +24,7 @@ fn builtin_targets() {
     );
     let config = Config::parse(
         "[targets.kitty]\n[targets.borders]\n[targets.simple-bar]\n[targets.nvim]\n\
-         [targets.starship]\nbase = \"/nonexistent\"\n[targets.herdr]\nbase = \"/nonexistent\"\n\
+         [targets.starship]\nbase = \"/nonexistent\"\n[targets.herdr]\nbase = \"/nonexistent\"\n[targets.lethyn]\n\
          [targets.obsidian]\nvault = \"~/Notes\"\n[targets.zen]\nprofile = \"/zen\"\n",
     )
     .unwrap();

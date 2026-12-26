@@ -90,6 +90,12 @@ fn locate(target: &str, places: &Places, options: &BTreeMap<String, String>) -> 
             };
             Some(plan(file, "#", text))
         }
+        "lethyn" => {
+            if detect::lethyn_theme(places) == Variable::Elsewhere {
+                return None;
+            }
+            Some(plan(detect::lethyn_config(places), "#", snippet.to_owned()))
+        }
         "zen" => {
             let profile = places.dirs.expand(options.get("profile")?);
             Some(plan(profile.join("user.js"), "//", snippet.to_owned()))
@@ -388,6 +394,28 @@ mod tests {
             "{text}"
         );
         assert!(text.ends_with("end))\nEOF\n"), "{text}");
+    }
+
+    #[test]
+    fn lethyn_gets_its_theme_line_unless_it_has_one() {
+        let home = tempfile::tempdir().unwrap();
+        let places = places(home.path(), "/bin/zsh");
+        let conf = home.path().join(".config/lethyn/lethyn.yml");
+        write(&conf, "editor: {vim: false}\n");
+        let lethyn = plan("lethyn", &places, &BTreeMap::new()).unwrap();
+        assert_eq!(lethyn.file, conf);
+        add(&lethyn).unwrap();
+        assert_eq!(
+            read(&conf),
+            "editor: {vim: false}\n\n# Added by obojeno\ntheme: ~/.cache/obojeno/lethyn.yml\n"
+        );
+        assert_eq!(add(&lethyn).unwrap(), Added::Already);
+        write(&conf, "theme: ~/themes/mine.yml\n");
+        assert_eq!(
+            plan("lethyn", &places, &BTreeMap::new()),
+            None,
+            "a second theme: would break the file"
+        );
     }
 
     #[test]

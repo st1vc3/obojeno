@@ -156,6 +156,10 @@ pub fn find(target: &str, places: &Places) -> Found {
             found.installed = places.command("herdr") || places.home(".config/herdr").is_dir();
             found.set_up = Some(shell_variable("HERDR_CONFIG_PATH", places) == Variable::Obojeno);
         }
+        "lethyn" => {
+            found.installed = places.command("lethyn") || places.home(".config/lethyn").is_dir();
+            found.set_up = Some(lethyn_theme(places) == Variable::Obojeno);
+        }
         "obsidian" => {
             let vaults = places.home("Library/Application Support/obsidian/obsidian.json");
             found.installed = places.app(&["Obsidian.app"]) || vaults.exists();
@@ -189,6 +193,29 @@ pub fn find(target: &str, places: &Places) -> Found {
 }
 
 /// An uncommented `include` of obojeno's kitty.conf.
+/// lethyn's settings file: lethyn.yml, or lethyn.yaml when only that one is
+/// there, as lethyn picks it.
+pub fn lethyn_config(places: &Places) -> PathBuf {
+    let folder = places.home(".config/lethyn");
+    let yaml = folder.join("lethyn.yaml");
+    if !folder.join("lethyn.yml").exists() && yaml.exists() {
+        yaml
+    } else {
+        folder.join("lethyn.yml")
+    }
+}
+
+/// Where lethyn's `theme:` setting points, from its settings file. A
+/// commented-out line does not count.
+pub fn lethyn_theme(places: &Places) -> Variable {
+    let text = std::fs::read_to_string(lethyn_config(places)).unwrap_or_default();
+    match text.lines().find(|line| line.starts_with("theme:")) {
+        Some(line) if line.contains("obojeno") => Variable::Obojeno,
+        Some(_) => Variable::Elsewhere,
+        None => Variable::Unset,
+    }
+}
+
 pub fn includes_obojeno(kitty_conf: &str) -> bool {
     kitty_conf.lines().any(|line| {
         let line = line.trim();
@@ -324,6 +351,40 @@ mod tests {
         );
         let found = find("kitty", &places(home.path()));
         assert_eq!((found.installed, found.set_up), (true, Some(true)));
+    }
+
+    #[test]
+    fn lethyn_is_set_up_with_an_uncommented_obojeno_theme() {
+        let home = tempfile::tempdir().unwrap();
+        let places = places(home.path());
+        let conf = home.path().join(".config/lethyn/lethyn.yml");
+        assert!(!find("lethyn", &places).installed);
+        write(
+            &conf,
+            "# theme: ~/.cache/obojeno/lethyn.yml\neditor: {vim: false}\n",
+        );
+        let found = find("lethyn", &places);
+        assert_eq!((found.installed, found.set_up), (true, Some(false)));
+        assert_eq!(lethyn_theme(&places), Variable::Unset, "commented out");
+        write(&conf, "theme: ~/themes/mine.yml\n");
+        assert_eq!(lethyn_theme(&places), Variable::Elsewhere);
+        write(
+            &conf,
+            "editor: {vim: false}\ntheme: ~/.cache/obojeno/lethyn.yml\n",
+        );
+        assert_eq!(find("lethyn", &places).set_up, Some(true));
+    }
+
+    #[test]
+    fn lethyn_reads_lethyn_yaml_only_without_lethyn_yml() {
+        let home = tempfile::tempdir().unwrap();
+        let places = places(home.path());
+        let folder = home.path().join(".config/lethyn");
+        assert_eq!(lethyn_config(&places), folder.join("lethyn.yml"));
+        write(&folder.join("lethyn.yaml"), "");
+        assert_eq!(lethyn_config(&places), folder.join("lethyn.yaml"));
+        write(&folder.join("lethyn.yml"), "");
+        assert_eq!(lethyn_config(&places), folder.join("lethyn.yml"));
     }
 
     #[test]

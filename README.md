@@ -6,7 +6,7 @@ Wallpaper-driven Material You theming for macOS, like
 [matugen](https://github.com/InioX/matugen), plus a menu bar app.
 
 Pick a wallpaper and it fades in while kitty, Neovim, starship, simple-bar,
-JankyBorders, Obsidian, Zen and herdr re-color to match. Switch between
+JankyBorders, Obsidian, Zen, herdr and lethyn re-color to match. Switch between
 light and dark and macOS and every app follow.
 
 - **Menu bar app**: a Liquid Glass gallery of recent wallpapers, your library
@@ -198,13 +198,15 @@ scheme, so they don't turn the whole desktop a random hue.
 | `nvim` | `~/.cache/obojeno/nvim/colors/obojeno.lua` | `obojeno targets nvim` prints the init.lua snippet; reloads live |
 | `starship` | your config with an `obojeno` palette, in `~/.cache/obojeno/starship.toml` | `STARSHIP_CONFIG` pointing there |
 | `herdr` | `~/.cache/obojeno/herdr.toml` | `HERDR_CONFIG_PATH` pointing there |
+| `lethyn` | `~/.cache/obojeno/lethyn.yml` | `theme: ~/.cache/obojeno/lethyn.yml` in [lethyn](https://github.com/st1vc3/lethyn)'s lethyn.yml; follows live |
 | `obsidian` | the `obojeno` CSS snippet in your vault | option `vault`; enable the snippet |
 | `zen` | `userChrome.css` in your profile | option `profile`; applies on the next start |
 
 The first run in the menu bar app, **Add for Me** in its settings and
-`obojeno setup` add the setup lines for kitty, Neovim, starship, herdr and Zen
-themselves, to the end of kitty.conf, init.lua (or init.vim), your shell
-profile (`.zshrc`, `.bash_profile` or `config.fish`) and `user.js`. Each file
+`obojeno setup` add the setup lines for kitty, Neovim, starship, herdr, lethyn
+and Zen themselves, to the end of kitty.conf, init.lua (or init.vim), your
+shell profile (`.zshrc`, `.bash_profile` or `config.fish`), lethyn.yml and
+`user.js`. Each file
 is copied first, to `<file>.obojeno-backup`, so you can go back to it.
 
 Every target takes `enabled`, `template`, `output`, `reload` (a list of

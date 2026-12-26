@@ -23,7 +23,8 @@ pub struct Config {
     /// Keep the same wallpaper on every Space. macOS only lets apps change
     /// the Space in view, so the others follow as they are visited.
     pub all_spaces: bool,
-    /// Tip the wallpaper back, blur and darken it while the lid closes.
+    /// Tip the wallpaper back, blur and darken it while the lid closes. On
+    /// by default; it does nothing on Macs without a lid sensor.
     pub lid_animation: bool,
     pub finish: Finish,
     pub targets: BTreeMap<String, TargetConfig>,
@@ -38,7 +39,7 @@ pub struct Finish {
     pub grain: f64,
     /// Rounds the wallpaper's corners by this many points: the bottom ones
     /// on a MacBook's built-in screen (to match its rounded top), all four
-    /// elsewhere. 0 turns it off.
+    /// elsewhere. 18 by default; 0 turns it off.
     pub corner_radius: f64,
 }
 
@@ -46,7 +47,7 @@ impl Default for Finish {
     fn default() -> Self {
         Self {
             grain: 0.0,
-            corner_radius: 0.0,
+            corner_radius: 18.0,
         }
     }
 }
@@ -60,7 +61,7 @@ impl Default for Config {
             wallpaper_dirs: Vec::new(),
             transition: Transition::default(),
             all_spaces: false,
-            lid_animation: false,
+            lid_animation: true,
             finish: Finish::default(),
             targets: BTreeMap::new(),
         }
@@ -484,12 +485,12 @@ mod tests {
 
     #[test]
     fn declared_settings_merge_into_what_the_app_set() {
-        let file = "# my notes\nlid_animation = true\n\n[finish]\ncorner_radius = 17.0 # like the screen\n\n[targets.kitty]\n";
+        let file = "# my notes\nlid_animation = false\n\n[finish]\ncorner_radius = 17.0 # like the screen\n\n[targets.kitty]\n";
         let declared =
             "wallpaper_dirs = [\"~/Walls\"]\n\n[finish]\ngrain = 0.2\n\n[targets.borders]\n";
         let merged = merge_declared(file, None, declared).unwrap();
         let config = Config::parse(&merged).unwrap();
-        assert!(config.lid_animation, "set in the app, kept");
+        assert!(!config.lid_animation, "set in the app, kept");
         assert!((config.finish.corner_radius - 17.0).abs() < f64::EPSILON);
         assert!((config.finish.grain - 0.2).abs() < f64::EPSILON, "declared");
         assert_eq!(config.wallpaper_dirs, ["~/Walls"]);
@@ -499,7 +500,7 @@ mod tests {
 
     #[test]
     fn declared_values_win_and_undeclared_ones_go() {
-        let file = "lid_animation = true\nall_spaces = true\n\n[finish]\ngrain = 0.9\n\n[targets.kitty]\n\n[targets.zen]\nprofile = \"x\"\n";
+        let file = "lid_animation = false\nall_spaces = true\n\n[finish]\ngrain = 0.9\n\n[targets.kitty]\n\n[targets.zen]\nprofile = \"x\"\n";
         let previous =
             "all_spaces = true\n\n[finish]\ngrain = 0.2\n\n[targets.zen]\nprofile = \"x\"\n";
         let declared = "[finish]\ngrain = 0.3\n";
@@ -512,7 +513,7 @@ mod tests {
         assert!(!config.all_spaces, "no longer declared");
         assert!(!merged.contains("[targets.zen]"), "no longer declared");
         assert!(
-            config.lid_animation && merged.contains("[targets.kitty]"),
+            !config.lid_animation && merged.contains("[targets.kitty]"),
             "never declared"
         );
     }
@@ -680,6 +681,27 @@ mod tests {
     #[test]
     fn empty_config_is_default() {
         assert_eq!(Config::parse("").unwrap(), Config::default());
+    }
+
+    #[test]
+    fn lid_and_corners_are_on_by_default_grain_is_off() {
+        let config = Config::parse("").unwrap();
+        assert!(config.lid_animation);
+        assert!((config.finish.corner_radius - 18.0).abs() < f64::EPSILON);
+        assert!(config.finish.grain.abs() < f64::EPSILON);
+        let partial = Config::parse("[finish]\ngrain = 0.4\n").unwrap();
+        assert!(
+            (partial.finish.corner_radius - 18.0).abs() < f64::EPSILON,
+            "a finish table without a radius gets the default"
+        );
+    }
+
+    #[test]
+    fn explicit_settings_keep_their_values() {
+        let config =
+            Config::parse("lid_animation = false\n\n[finish]\ncorner_radius = 0.0\n").unwrap();
+        assert!(!config.lid_animation);
+        assert!(config.finish.corner_radius.abs() < f64::EPSILON);
     }
 
     #[test]

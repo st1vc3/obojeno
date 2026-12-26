@@ -118,8 +118,7 @@ programs.obojeno = {
   settings = {
     wallpaper_dirs = [ "~/Pictures/Wallpapers" ];
     transition = { style = "grow-circle"; duration = 0.8; };
-    finish = { grain = 0.2; corner_radius = 18; };
-    lid_animation = true;
+    finish.grain = 0.2;
     targets.kitty = { };
     targets.starship = { };
   };
@@ -170,7 +169,7 @@ contrast = 0.0          # -1 (reduced) to 1 (high)
 library = "~/Pictures/obojeno"          # where imported images are copied
 wallpaper_dirs = ["~/Pictures/Wallpapers"]
 all_spaces = false      # the same wallpaper on every Space
-lid_animation = false   # darkness and blur follow the MacBook lid
+lid_animation = true    # darkness and blur follow the MacBook lid
 
 [transition]
 style = "fade"          # fade, grow-circle, wipe, none
@@ -178,7 +177,7 @@ duration = 0.6          # seconds
 
 [finish]
 grain = 0.0             # film grain, 0 to 1
-corner_radius = 0.0     # points; bottom corners on a MacBook, all four elsewhere
+corner_radius = 18.0    # points, 0 for none; bottom corners on a MacBook, all four elsewhere
 
 [targets.kitty]         # each table turns a target on
 [targets.starship]

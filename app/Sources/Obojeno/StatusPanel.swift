@@ -21,7 +21,8 @@ final class StatusPanel: NSObject {
         host = NSHostingController(rootView: AnyView(PopoverView(startWithSettings: settings).environment(model)))
         super.init()
         host.sizingOptions = [.preferredContentSize]
-        glass.style = .clear
+        glass.style = .regular
+        glass.appearance = NSAppearance(named: .darkAqua)
         glass.cornerRadius = Self.cornerRadius
         glass.contentView = host.view
         panel.contentView = glass
@@ -101,22 +102,30 @@ final class StatusPanel: NSObject {
     }
 
     /// Sizes the panel to its content, hanging below the menu bar item and
-    /// kept on screen.
+    /// kept on screen. When macOS hides the item (no room beside the notch,
+    /// or not allowed in the menu bar), it hangs from the top right corner.
     private func fitToContent() {
         let size = host.preferredContentSize
-        guard size.width > 0, size.height > 0,
-            let button = item.button, let window = button.window, let screen = window.screen
+        guard size.width > 0, size.height > 0, let screen = item.button?.window?.screen ?? NSScreen.main
         else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
         let area = screen.visibleFrame
+        let itemHeight = NSStatusBar.system.thickness
+        let barHeight = max(screen.safeAreaInsets.top, itemHeight)
+        let barBottom = screen.frame.maxY - barHeight
+        var anchor = NSRect(x: area.maxX, y: barBottom + (barHeight - itemHeight) / 2, width: 0, height: itemHeight)
+        if let button = item.button, let window = button.window {
+            let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
+            if frame.midY > barBottom, (screen.frame.minX...screen.frame.maxX).contains(frame.midX) { anchor = frame }
+        }
         let x = min(max(anchor.midX - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
         let top = anchor.minY - 6
         panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
     }
 }
 
-/// Borderless and clear, so only the glass shows; it takes keys (shortcut
-/// recording, Escape) and closes when it loses them, like a menu.
+/// Borderless, clear and without a window shadow, so only the glass and its
+/// own shadow show; it takes keys (shortcut recording, Escape) and closes
+/// when it loses them, like a menu.
 private final class GlassPanel: NSPanel {
     var onClose: (() -> Void)?
 
@@ -126,7 +135,7 @@ private final class GlassPanel: NSPanel {
         level = .popUpMenu
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]

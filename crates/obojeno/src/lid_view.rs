@@ -1,6 +1,10 @@
 //! Drawing the lid animation: as the MacBook closes, the wallpaper's edges
 //! soften, darkness comes down from the top over everything and the
 //! wallpaper blurs and sinks toward the bottom. `lid` feeds it the progress.
+//!
+//! At progress 0 the windows show the wallpaper exactly as the desktop
+//! does, so they appear and go without a visible change. Both appear
+//! together, and only with the wallpaper and its blurred copies in place.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -59,8 +63,20 @@ struct LidWindow {
 struct Lid {
     /// On the built-in screen, while the lid animation is on.
     window: Option<LidWindow>,
+    /// The sensor's progress, `None` while the effect is hidden.
+    sensor: Option<f64>,
     /// A previewed progress in percent; the sensor is ignored while set.
     preview: Option<u16>,
+}
+
+impl Lid {
+    /// The progress to show, `None` for none.
+    fn wanted(&self) -> Option<f64> {
+        match self.preview {
+            Some(percent) => (percent > 0).then(|| f64::from(percent.min(100)) / 100.0),
+            None => self.sensor,
+        }
+    }
 }
 
 thread_local! {
@@ -76,6 +92,8 @@ pub fn rebuild(enabled: bool, mtm: MainThreadMarker) {
         }
         if enabled {
             lid.window = layers::builtin_screen(mtm).and_then(|screen| lid_window(&screen, mtm));
+        } else {
+            lid.sensor = None;
         }
     });
     wallpaper_ready(mtm);
@@ -85,14 +103,14 @@ pub fn rebuild(enabled: bool, mtm: MainThreadMarker) {
 /// sensor again with `None`.
 pub fn preview(percent: Option<u16>, mtm: MainThreadMarker) {
     LID.with_borrow_mut(|lid| lid.preview = percent);
-    show(percent.map_or(0.0, |p| f64::from(p.min(100)) / 100.0), mtm);
+    show(mtm);
 }
 
-/// The sensor's progress, 0 open to 1 shut; ignored while previewing.
-pub fn progress(t: f64, mtm: MainThreadMarker) {
-    if LID.with_borrow(|lid| lid.preview.is_none()) {
-        show(t, mtm);
-    }
+/// The sensor's progress, 0 open to 1 shut, or `None` to hide the effect;
+/// not shown while previewing.
+pub fn progress(t: Option<f64>, mtm: MainThreadMarker) {
+    LID.with_borrow_mut(|lid| lid.sensor = t);
+    show(mtm);
 }
 
 fn lid_window(screen: &NSScreen, mtm: MainThreadMarker) -> Option<LidWindow> {
@@ -171,58 +189,63 @@ fn lid_window(screen: &NSScreen, mtm: MainThreadMarker) -> Option<LidWindow> {
     })
 }
 
-/// Shows the effect at progress `t`, 0 open to 1 shut.
-fn show(t: f64, mtm: MainThreadMarker) {
-    if t > 0.0 && LID.with_borrow(|lid| lid.window.as_ref().is_some_and(|w| w.showing.is_none())) {
+/// Brings the windows in line with the wanted progress.
+fn show(mtm: MainThreadMarker) {
+    let waiting = LID.with_borrow(|lid| {
+        lid.wanted().is_some() && lid.window.as_ref().is_some_and(|w| w.showing.is_none())
+    });
+    if waiting {
         screen_images::refresh(mtm);
     }
     LID.with_borrow_mut(|lid| {
-        let Some(lid) = lid.window.as_mut() else {
+        let wanted = lid.wanted();
+        if let Some(window) = lid.window.as_mut() {
+            window.show(wanted);
+        }
+    });
+}
+
+impl LidWindow {
+    /// Shows the effect at progress `t`, 0 open to 1 shut, or hides it.
+    /// The layers are set before the windows come in, so their first frame
+    /// is already right.
+    fn show(&mut self, t: Option<f64>) {
+        let Some(t) = t.filter(|_| self.showing.is_some()) else {
+            if self.visible {
+                self.window.orderOut(None);
+                self.curtain_window.orderOut(None);
+                self.visible = false;
+            }
             return;
         };
-        if t <= 0.0 {
-            if lid.visible {
-                lid.window.orderOut(None);
-                lid.curtain_window.orderOut(None);
-                lid.visible = false;
-            }
-            return;
-        }
-        if !lid.visible {
-            lid.curtain_window.orderFrontRegardless();
-            lid.visible = true;
-        }
-        let ready = lid.showing.is_some();
-        if ready != lid.window.isVisible() {
-            if ready {
-                lid.window.orderFrontRegardless();
-            } else {
-                lid.window.orderOut(None);
-            }
-        }
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         let (soften, sink) = stages(t);
         let tilt = CATransform3D::new_rotation(-sink * 10.0_f64.to_radians(), 1.0, 0.0, 0.0);
         let shrink = 1.0 - 0.14 * sink;
-        lid.sinking.setTransform(
+        self.sinking.setTransform(
             tilt.scale(shrink, shrink, 1.0)
                 .concat(layers::perspective(900.0)),
         );
-        lid.feather
-            .setFrame(feather_frame(lid.sinking.bounds(), soften));
+        self.feather
+            .setFrame(feather_frame(self.sinking.bounds(), soften));
         let edge = 1.5 - 1.25 * t;
-        lid.curtain
+        self.curtain
             .setLocations(Some(&layers::locations(&[edge - 0.5, edge])));
         #[expect(clippy::cast_possible_truncation)]
         {
-            lid.vignette.setOpacity((t * 0.7) as f32);
-            lid.shade.setOpacity((t * 0.25) as f32);
-            lid.soft.setOpacity(ease(t / 0.35) as f32);
-            lid.softer.setOpacity(ease((t - 0.3) / 0.5) as f32);
+            self.vignette.setOpacity((t * 0.7) as f32);
+            self.shade.setOpacity((t * 0.25) as f32);
+            self.soft.setOpacity(ease(t / 0.35) as f32);
+            self.softer.setOpacity(ease((t - 0.3) / 0.5) as f32);
         }
         CATransaction::commit();
-    });
+        if !self.visible {
+            self.window.orderFrontRegardless();
+            self.curtain_window.orderFrontRegardless();
+            self.visible = true;
+        }
+    }
 }
 
 /// How far the edges have softened and the wallpaper has sunk at progress
@@ -299,13 +322,15 @@ pub fn wallpaper_ready(mtm: MainThreadMarker) {
         return;
     };
     let ready = screen_images::with(&screen, |shown| {
-        (showing.as_ref() != Some(&shown.path)).then(|| {
-            (
-                shown.path.clone(),
-                shown.image.clone(),
-                blurred(&shown.small),
-            )
-        })
+        (showing.as_ref() != Some(&shown.path))
+            .then(|| {
+                Some((
+                    shown.path.clone(),
+                    shown.image.clone(),
+                    shown.blurred.clone()?,
+                ))
+            })
+            .flatten()
     })
     .flatten();
     let Some((path, sharp, [soft, softer])) = ready else {
@@ -318,10 +343,8 @@ pub fn wallpaper_ready(mtm: MainThreadMarker) {
             return;
         }
     };
-    let (Some(soft), Some(softer)) = (soft.into_surface(), softer.into_surface()) else {
-        return;
-    };
     LID.with_borrow_mut(|lid| {
+        let wanted = lid.wanted();
         let Some(lid) = lid.window.as_mut() else {
             return;
         };
@@ -338,9 +361,7 @@ pub fn wallpaper_ready(mtm: MainThreadMarker) {
         }
         CATransaction::commit();
         lid.showing = Some(path);
-        if lid.visible {
-            lid.window.orderFrontRegardless();
-        }
+        lid.show(wanted);
     });
 }
 
@@ -353,12 +374,14 @@ pub fn wallpaper_changed(path: &Path) {
             && lid.showing.as_deref() != Some(path)
         {
             lid.showing = None;
+            lid.show(None);
         }
     });
 }
 
-/// The two blurred copies of the wallpaper, from its small copy.
-fn blurred(small: &RgbaImage) -> [LayerPixels; 2] {
+/// The two blurred copies of the wallpaper, from a small copy of it. Run
+/// off the main thread, as the wallpaper is decoded (`screen_images`).
+pub fn blurred(small: &RgbaImage) -> [LayerPixels; 2] {
     BLURS.map(|sigma| LayerPixels::from_rgba(&image::imageops::blur(small, sigma)))
 }
 

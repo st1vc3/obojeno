@@ -5,7 +5,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly as _};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSScreen, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSScreen, NSWindow, NSWindowAnimationBehavior,
+    NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_core_graphics::{
@@ -38,7 +39,8 @@ impl Layer {
 
 /// A borderless, click-through window on every Space at `layer`: just above
 /// the wallpaper and below desktop icons and all other windows, except for
-/// the curtain.
+/// the curtain. It appears and goes at once: macOS's window animation would
+/// zoom it in and out, visibly moving the wallpaper it covers.
 pub fn overlay_window(frame: CGRect, layer: Layer, mtm: MainThreadMarker) -> Retained<NSWindow> {
     // SAFETY: a plain borderless window, closed explicitly and not released
     let window = unsafe {
@@ -53,6 +55,7 @@ pub fn overlay_window(frame: CGRect, layer: Layer, mtm: MainThreadMarker) -> Ret
         window
     };
     window.setLevel(layer.level());
+    window.setAnimationBehavior(NSWindowAnimationBehavior::None);
     window.setCollectionBehavior(
         NSWindowCollectionBehavior::CanJoinAllSpaces
             | NSWindowCollectionBehavior::Stationary

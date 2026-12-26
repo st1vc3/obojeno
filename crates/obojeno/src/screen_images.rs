@@ -2,12 +2,12 @@
 //! screen shows it: a transition starts by showing the current wallpaper,
 //! and the lid animation shows it whenever the lid moves. Decoding a large
 //! wallpaper takes a moment and a lot of memory, so it happens once, in the
-//! background, after the wallpaper changes.
+//! background, after the wallpaper changes. The lid's blurred copies are
+//! made there too, so the lid animation can start on its first frame.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-use image::RgbaImage;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSScreen, NSWorkspace};
 use objc2_core_foundation::CFRetained;
@@ -17,7 +17,7 @@ use crate::imageio::LayerPixels;
 use crate::transition::Placement;
 use crate::{layers, lid_view, macos};
 
-/// The small copy's longest side: enough for the lid's blurred layers.
+/// The longest side of the copy the lid's blurred layers are made from.
 pub const SMALL_SIDE: u32 = 480;
 
 /// A wallpaper decoded for one screen.
@@ -27,9 +27,11 @@ pub struct ScreenImage {
     side: u32,
     /// As layer contents.
     pub image: CFRetained<IOSurfaceRef>,
-    /// A small copy, for blurring.
-    pub small: RgbaImage,
+    /// The lid animation's blurred copies, on the built-in screen.
+    pub blurred: Option<[CFRetained<IOSurfaceRef>; 2]>,
 }
+
+type Decoded = Result<(LayerPixels, Option<[LayerPixels; 2]>), String>;
 
 #[derive(Default)]
 struct Images {
@@ -84,13 +86,18 @@ pub fn refresh(mtm: MainThreadMarker) {
             true
         });
         if start {
-            if layers::is_builtin(&screen) {
+            let builtin = layers::is_builtin(&screen);
+            if builtin {
                 lid_view::wallpaper_changed(&path);
             }
             std::thread::spawn(move || {
                 let decoded = LayerPixels::decode(&path, side).and_then(|pixels| {
-                    let small = pixels.scaled(SMALL_SIDE)?.to_rgba();
-                    Ok((pixels, small))
+                    let blurred = if builtin {
+                        Some(lid_view::blurred(&pixels.scaled(SMALL_SIDE)?.to_rgba()))
+                    } else {
+                        None
+                    };
+                    Ok((pixels, blurred))
                 });
                 dispatch2::DispatchQueue::main().exec_async(move || {
                     if let Some(mtm) = MainThreadMarker::new() {
@@ -102,19 +109,13 @@ pub fn refresh(mtm: MainThreadMarker) {
     }
 }
 
-fn finish(
-    id: u32,
-    path: PathBuf,
-    side: u32,
-    decoded: Result<(LayerPixels, RgbaImage), String>,
-    mtm: MainThreadMarker,
-) {
+fn finish(id: u32, path: PathBuf, side: u32, decoded: Decoded, mtm: MainThreadMarker) {
     IMAGES.with_borrow_mut(|images| {
         images
             .loading
             .retain(|(i, p, s)| !(*i == id && *p == path && *s == side));
     });
-    let (pixels, small) = match decoded {
+    let (pixels, blurred) = match decoded {
         Ok(decoded) => decoded,
         Err(e) => {
             tracing::warn!("{}: {e}", path.display());
@@ -124,6 +125,8 @@ fn finish(
     let Some(image) = pixels.into_surface() else {
         return;
     };
+    let blurred =
+        blurred.and_then(|[soft, softer]| Some([soft.into_surface()?, softer.into_surface()?]));
     IMAGES.with_borrow_mut(|images| {
         images.ready.retain(|(i, _)| *i != id);
         images.ready.push((
@@ -132,7 +135,7 @@ fn finish(
                 path,
                 side,
                 image,
-                small,
+                blurred,
             },
         ));
     });

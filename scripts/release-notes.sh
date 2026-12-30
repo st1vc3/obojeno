@@ -26,7 +26,8 @@ echo
 git log --no-merges --reverse --format='%H %s' "$range" | while read -r commit subject; do
   [[ "$skip" == *" $commit "* ]] && continue
   [[ "$subject" =~ ^Release\ [0-9] ]] && continue
-  if ! git diff-tree --no-commit-id --name-only -r "$commit" | grep -qvE '^(docs/|[^/]+\.md$)'; then
+  # Not grep -q: it stops reading at the match, and pipefail takes git's broken pipe for "only docs".
+  if ! git diff-tree --no-commit-id --name-only -r "$commit" | grep -vE '^(docs/|[^/]+\.md$)' >/dev/null; then
     continue
   fi
   echo "* $subject"

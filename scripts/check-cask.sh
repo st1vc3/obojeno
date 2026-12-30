@@ -7,7 +7,8 @@ set -euo pipefail
 
 cask="$1"
 tap=obojeno/check
-if ! brew tap | grep -qx "$tap"; then
+# Not grep -q: it stops reading at the match, and pipefail takes brew's broken pipe for "no tap".
+if ! brew tap | grep -x "$tap" >/dev/null; then
   brew tap-new --no-git "$tap" >/dev/null
 fi
 dir="$(brew --repository "$tap")/Casks"

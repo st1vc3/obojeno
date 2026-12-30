@@ -17,7 +17,10 @@ rustPlatform.buildRustPackage {
   };
 
   cargoLock.lockFile = ../Cargo.lock;
-  cargoBuildFlags = [ "--package" "obojeno" ];
+  cargoBuildFlags = [
+    "--package"
+    "obojeno"
+  ];
 
   meta = {
     description = "Wallpaper-driven theming for macOS";

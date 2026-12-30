@@ -1,5 +1,10 @@
 self:
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.programs.obojeno;
@@ -55,43 +60,48 @@ in
     };
   };
 
-  config = lib.mkIf cfg.enable (lib.mkMerge [
-    {
-      home.packages = [ cfg.package ];
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      {
+        home.packages = [ cfg.package ];
 
-      launchd.agents.obojeno = lib.mkIf cfg.startAtLogin {
-        enable = true;
-        config = {
-          # The label `obojeno service` uses too, so it sees this agent.
-          Label = "io.github.st1vc3.obojeno";
-          ProgramArguments = [ "${cfg.package}/bin/obojeno" "daemon" ];
-          RunAtLoad = true;
-          # Restart after crashes, not after a clean exit (another daemon
-          # already running).
-          KeepAlive.SuccessfulExit = false;
-          ProcessType = "Interactive";
-          StandardOutPath = "${config.home.homeDirectory}/Library/Logs/obojeno.log";
-          StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/obojeno.log";
+        launchd.agents.obojeno = lib.mkIf cfg.startAtLogin {
+          enable = true;
+          config = {
+            # The label `obojeno service` uses too, so it sees this agent.
+            Label = "io.github.st1vc3.obojeno";
+            ProgramArguments = [
+              "${cfg.package}/bin/obojeno"
+              "daemon"
+            ];
+            RunAtLoad = true;
+            # Restart after crashes, not after a clean exit (another daemon
+            # already running).
+            KeepAlive.SuccessfulExit = false;
+            ProcessType = "Interactive";
+            StandardOutPath = "${config.home.homeDirectory}/Library/Logs/obojeno.log";
+            StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/obojeno.log";
+          };
         };
-      };
-    }
+      }
 
-    (lib.mkIf (cfg.settings != { }) {
-      # Merged, not replaced: a store link or a fresh copy would undo what the
-      # menu bar app set on every switch.
-      home.activation.obojenoConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        $DRY_RUN_CMD ${cfg.package}/bin/obojeno --config ${lib.escapeShellArg configFile} \
-          declare ${toml.generate "obojeno-config.toml" cfg.settings}
-      '';
-    })
+      (lib.mkIf (cfg.settings != { }) {
+        # Merged, not replaced: a store link or a fresh copy would undo what the
+        # menu bar app set on every switch.
+        home.activation.obojenoConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          $DRY_RUN_CMD ${cfg.package}/bin/obojeno --config ${lib.escapeShellArg configFile} \
+            declare ${toml.generate "obojeno-config.toml" cfg.settings}
+        '';
+      })
 
-    (lib.mkIf cfg.integrations.starship {
-      # programs.starship points STARSHIP_CONFIG at its own file.
-      home.sessionVariables.STARSHIP_CONFIG = lib.mkForce "${config.xdg.cacheHome}/obojeno/starship.toml";
-    })
+      (lib.mkIf cfg.integrations.starship {
+        # programs.starship points STARSHIP_CONFIG at its own file.
+        home.sessionVariables.STARSHIP_CONFIG = lib.mkForce "${config.xdg.cacheHome}/obojeno/starship.toml";
+      })
 
-    (lib.mkIf cfg.integrations.herdr {
-      home.sessionVariables.HERDR_CONFIG_PATH = "${config.xdg.cacheHome}/obojeno/herdr.toml";
-    })
-  ]);
+      (lib.mkIf cfg.integrations.herdr {
+        home.sessionVariables.HERDR_CONFIG_PATH = "${config.xdg.cacheHome}/obojeno/herdr.toml";
+      })
+    ]
+  );
 }

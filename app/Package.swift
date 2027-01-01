@@ -5,7 +5,7 @@ let package = Package(
     name: "Obojeno",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0")
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1")
     ],
     targets: [
         .executableTarget(
